@@ -20,18 +20,70 @@
 </head>
 <body>
 
+<!-- Shown only if the browser cannot save or cannot scramble the PIN. Nothing else opens then. -->
+<main id="cannot" class="screen page" hidden>
+  <img class="bigbear" src="icon-180.png" alt="" draggable="false">
+  <h1 class="h1">Poppy cannot start here</h1>
+  <p id="cannot-why" class="lead"></p>
+</main>
+
+<!-- BEFORE YOU START. Nothing else in Poppy opens before "I agree". -->
+<main id="agree" class="screen page" hidden>
+  <img class="bigbear" src="icon-180.png" alt="" draggable="false">
+  <h1 class="h1">Before you start</h1>
+  <p class="lead">For parents. Please read this once. Poppy opens after you agree.</p>
+  <div class="privacy-text"></div>
+  <button id="agree-yes" class="big" type="button">I agree</button>
+  <p class="small">You can read this again at any time: on the PIN screen ("Privacy") and in Parent Mode.</p>
+</main>
+
+<!-- The same text, for reading again from the PIN screen. Unlocks nothing. -->
+<main id="privacy" class="screen page" hidden>
+  <img class="bigbear" src="icon-180.png" alt="" draggable="false">
+  <h1 class="h1">Privacy and terms</h1>
+  <div class="privacy-text"></div>
+  <button id="privacy-back" class="big" type="button">Back</button>
+</main>
+
+<!-- PIN: choosing it (first start) and typing it (the lock). -->
+<main id="pin" class="screen pinscreen" hidden>
+  <div class="pinwords">
+    <img class="bigbear" src="icon-180.png" alt="" draggable="false">
+    <h1 id="pin-title" class="h1"></h1>
+    <div id="pin-dots" class="dots" role="img"><i></i><i></i><i></i><i></i></div>
+    <p id="pin-note" class="note"></p>
+    <button id="pin-back" class="textbtn" type="button">Back</button>
+    <button id="pin-privacy" class="textbtn smallbtn" type="button">Privacy</button>
+  </div>
+  <div id="pad" class="pad"></div>
+</main>
+
+<!-- PARENT MODE. Only reachable with the correct PIN. Still empty in this step. -->
+<main id="parent" class="screen page" hidden>
+  <h1 class="h1">Parent Mode</h1>
+  <p class="lead">Nothing to set up yet. Adding videos and channels comes in the next step.</p>
+  <button id="start-child" class="big" type="button">Start child mode</button>
+  <p class="small">On an iPhone, Poppy cannot lock itself to the screen. After "Start child mode", triple-click the side button to start Guided Access (switch it on once in Settings &gt; Accessibility &gt; Guided Access).</p>
+  <p class="small">Parent Mode closes by itself when you leave Poppy or do not touch it for 2 minutes.</p>
+  <p class="small">There is no PIN recovery. A forgotten PIN means: remove Poppy's website data in the iPhone's Settings and set it up again.</p>
+  <h2 class="h2">About, privacy and terms</h2>
+  <div class="privacy-text"></div>
+</main>
+
 <!-- CHILD HOME. Only approved videos are ever put here (see app.js). No search, no links. -->
-<main id="home" class="screen">
+<main id="home" class="screen" hidden>
   <header class="topbar">
     <img class="bear" src="icon-180.png" alt="" draggable="false">
     <div class="names">
       <div class="poppy">Poppy</div>
       <div class="from">Videos from YouTube</div>
     </div>
+    <button id="lock" class="lock" type="button" aria-label="Parent lock: hold for 2 seconds"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0v3H9zm3 7a1.6 1.6 0 0 1 .8 3v1.6h-1.6V17a1.6 1.6 0 0 1 .8-3z"/></svg></button>
   </header>
+  <p id="lock-hint" class="lock-hint" hidden>For parents: hold the lock for 2 seconds.</p>
   <div id="grid" class="grid"></div>
   <p id="empty" class="empty" hidden>No videos yet</p>
-  <p class="build">Test build W2: a fixed list of 3 videos. No PIN and no Parent Mode yet.</p>
+  <p class="build">Test build W3: a fixed list of 3 videos. Adding videos comes in the next step.</p>
 </main>
 
 <!-- PLAYER. YouTube's own player; nothing is ever drawn over it. -->
@@ -50,6 +102,7 @@
 </main>
 
 <noscript><p class="empty">Poppy needs JavaScript.</p></noscript>
+<script src="rules.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
