@@ -240,6 +240,35 @@
       self.videos = out;
       save();
     };
+    /** Every "Made for Kids" video: these must have no watch-history row. */
+    self.kidsYesIds = function () { return self.videos.filter(function (v) { return v.kids === 'YES'; }).map(function (v) { return v.id; }); };
+
+    /**
+     * The list as a file, in the SAME format as the Android app's export.
+     * It holds no API key, no PIN, no watch time and no history.
+     */
+    self.exportJson = function () {
+      return JSON.stringify({
+        poppyList: EXPORT_VERSION, exportedAt: clock(),
+        videos: self.videos.map(function (v) { return { id: v.id, title: v.title, channelId: v.channelId, channelTitle: v.channelTitle, status: v.status, addedAt: v.addedAt }; }),
+        channels: self.channels.map(function (c) { return { id: c.id, title: c.title, uploadsId: c.uploadsId, mode: c.mode, addedAt: c.addedAt }; }),
+        blockedIds: self.blockedIds, blockedWords: self.blockedWords
+      }, null, 2);
+    };
+
+    /**
+     * Replaces the whole list with an imported one (from parseExport).
+     * Imported videos count as "not checked yet", so they stay hidden until
+     * YouTube has returned them again; and none of them is approved: after
+     * the check they wait in Review for the parent.
+     */
+    self.replaceWith = function (backup) {
+      self.videos = backup.videos; self.channels = backup.channels;
+      self.blockedIds = backup.blockedIds; self.blockedWords = backup.blockedWords;
+      self.lastCheckAt = 0;
+      save();
+    };
+
     self.applyChannelRefresh = function (asked, found) {
       var byId = {}, now = clock();
       (found || []).forEach(function (f) { if (f && str(f.id)) byId[f.id] = f; });
@@ -278,5 +307,44 @@
     return Promise.resolve().then(next);
   }
 
-  return { Library: Library, checkUploads: checkUploads };
+  var EXPORT_VERSION = 1;
+  /**
+   * Reads an exported file (Android's or this app's). Anything damaged = null,
+   * and then nothing is changed. A FILE NEVER APPROVES: "APPROVED" becomes
+   * waiting, every channel becomes "I review each"; hidden and blocked stay.
+   * refreshedAt = 0: every video must come back from YouTube before it can show.
+   */
+  function parseExport(text, now) {
+    try {
+      var root = JSON.parse(text);
+      if (!root || typeof root !== 'object' || root.poppyList !== EXPORT_VERSION) throw new Error('version');
+      if (!Array.isArray(root.videos) || !Array.isArray(root.channels) || !Array.isArray(root.blockedIds) || !Array.isArray(root.blockedWords)) throw new Error('bad file');
+      var seen = {}, videos = [];
+      root.videos.forEach(function (o) {
+        if (!o || typeof o !== 'object') throw new Error('bad video');
+        var id = mustStr(o.id);
+        if (!R.isVideoId(id)) throw new Error('bad video id');
+        var st = mustStr(o.status);
+        var status = (st === 'APPROVED' || st === 'PENDING') ? 'PENDING' : 'HIDDEN';
+        var v = { id: id, title: mustStr(o.title), channelId: str(o.channelId), channelTitle: str(o.channelTitle), status: status,
+          addedAt: typeof o.addedAt === 'number' && isFinite(o.addedAt) ? o.addedAt : now, refreshedAt: 0, kids: 'UNKNOWN' };
+        if (!seen[id]) { seen[id] = true; videos.push(v); }
+      });
+      var seenC = {}, channels = [];
+      root.channels.forEach(function (o) {
+        if (!o || typeof o !== 'object') throw new Error('bad channel');
+        var id = mustStr(o.id), uploads = mustStr(o.uploadsId);
+        if (!id.trim() || !uploads.trim()) throw new Error('bad channel');
+        var c = { id: id, title: mustStr(o.title), uploadsId: uploads, thumbUrl: '', mode: 'REVIEW_EACH',
+          addedAt: typeof o.addedAt === 'number' && isFinite(o.addedAt) ? o.addedAt : now, refreshedAt: 0 };
+        if (!Object.prototype.hasOwnProperty.call(seenC, id)) { seenC[id] = true; channels.push(c); }
+      });
+      var ids = [], words = [];
+      root.blockedIds.forEach(function (x) { mustStr(x); if (R.isVideoId(x) && ids.indexOf(x) < 0) ids.push(x); });
+      root.blockedWords.forEach(function (x) { var w = R.cleanWord(mustStr(x)); if (w !== null && words.indexOf(w) < 0) words.push(w); });
+      return { videos: videos, channels: channels, blockedIds: ids, blockedWords: words };
+    } catch (e) { return null; }
+  }
+
+  return { Library: Library, checkUploads: checkUploads, parseExport: parseExport };
 });

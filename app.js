@@ -17,14 +17,14 @@
 (function () {
   'use strict';
 
-  var R = window.PoppyRules, L = window.PoppyLibrary, Y = window.PoppyApi, S = window.PoppyShelves;
+  var R = window.PoppyRules, L = window.PoppyLibrary, Y = window.PoppyApi, S = window.PoppyShelves, T = window.PoppyTime;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
   // ---- saving. Any failure is reported; nothing is guessed. ----
   var K_AGREED = 'poppy_agreed', K_PIN = 'poppy_pin', K_LOCK = 'poppy_pin_lock';
-  var K_LIB = 'poppy_library', K_KEY = 'poppy_api_key', K_SEARCH = 'poppy_search_count', K_TRY = 'poppy_daily_try', K_SHELVES = 'poppy_shelves';
+  var K_LIB = 'poppy_library', K_KEY = 'poppy_api_key', K_SEARCH = 'poppy_search_count', K_TRY = 'poppy_daily_try', K_SHELVES = 'poppy_shelves', K_TIME = 'poppy_time', K_HISTORY = 'poppy_history', K_LOOK = 'poppy_look';
   function readRaw(key) { return localStorage.getItem(key); }
   function write(key, value) { localStorage.setItem(key, value); }
   function storageWorks() {
@@ -41,6 +41,112 @@
   function findApproved(id) { try { return library.findApproved(id); } catch (e) { return null; } }
   /** Everything the child may see. Any error = nothing. */
   function approvedList() { try { return library.approved(); } catch (e) { return []; } }
+
+  // ---- the look: theme, card look, start page look. Only looks; no rule reads these. ----
+  var THEME_NAMES = { BLUSH: 'Blush', OAT: 'Oat', DUN: 'Dun', DARK: 'Dark' };
+  var CARD_NAMES = { PLAY: 'Play tab', TOY: 'Toy block', PICTURE: 'Picture first' };
+  var START_NAMES = { TILES: 'Colour tiles', BEAR: 'Bear says hello', PEEK: 'Peek inside' };
+  function pick(names, value, fallback) { return (typeof value === 'string' && Object.prototype.hasOwnProperty.call(names, value)) ? value : fallback; }
+  /** Unknown or unreadable = Blush, Play tab, Colour tiles. */
+  function readLook() {
+    var o = null;
+    try { o = JSON.parse(readRaw(K_LOOK) || 'null'); } catch (e) {}
+    o = o && typeof o === 'object' ? o : {};
+    return { theme: pick(THEME_NAMES, o.theme, 'BLUSH'), card: pick(CARD_NAMES, o.card, 'PLAY'), start: pick(START_NAMES, o.start, 'TILES') };
+  }
+  var look = readLook();
+  function applyLook() {
+    window.PoppyTheme.apply(look.theme);
+    document.documentElement.setAttribute('data-card', look.card);
+  }
+  applyLook();
+
+  // The bear. The same shapes and numbers as the app icon (docs/icon-ideas/make-icon.py):
+  // a 108-wide drawing. Her colours are fixed; only the disc behind her and her shadow follow the theme.
+  var bearCount = 0;
+  function bear(asleep) {
+    var NS = 'http://www.w3.org/2000/svg', n = ++bearCount, grads = 0;
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '17 20 74 74'); svg.setAttribute('aria-hidden', 'true');
+    var defs = document.createElementNS(NS, 'defs'); svg.appendChild(defs);
+    function node(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; }
+    function soft(light, deep, cx, cy, rx, ry) {
+      var id = 'bg' + n + '-' + (++grads);
+      var g = node('radialGradient', { id: id, gradientUnits: 'userSpaceOnUse', cx: cx - 0.2 * rx, cy: cy - 0.36 * ry, r: 1.5 * Math.max(rx, ry) }, defs);
+      node('stop', { offset: '0', 'stop-color': light }, g); node('stop', { offset: '1', 'stop-color': deep }, g);
+      return 'url(#' + id + ')';
+    }
+    function oval(fill, cx, cy, rx, ry, extra, parent) { var a = { cx: cx, cy: cy, rx: rx, ry: ry, fill: fill }; for (var k in (extra || {})) a[k] = extra[k]; return node('ellipse', a, parent); }
+    var FUR = ['#C08A5E', '#8A5A3A'], MZ = ['#FFF1DA', '#EBCB9F'], INK = '#3B2118';
+    function flower(x, y, p, light, deep) {
+      for (var i = 0; i < 5; i++) {
+        var a = (-90 + 72 * i) * Math.PI / 180, cx = x + p * 0.78 * Math.cos(a), cy = y + p * 0.78 * Math.sin(a);
+        oval(light === deep ? light : soft(light, deep, cx, cy, p * 0.6, p * 0.6), cx, cy, p * 0.6, p * 0.6);
+      }
+      oval('#F6C445', x, y, p * 0.42, p * 0.42);
+    }
+    node('circle', { cx: 54, cy: 57, r: 38.5, 'class': 'bear-disc' });
+    node('ellipse', { cx: 54, cy: 86, rx: 22, ry: 3.5, 'class': 'bear-shadow' });
+    [35, 73].forEach(function (x) { oval(soft(FUR[0], FUR[1], x, 39, 10.5, 10.5), x, 39, 10.5, 10.5); oval(soft(MZ[0], MZ[1], x, 39, 5.5, 5.5), x, 39, 5.5, 5.5); });
+    oval(soft(FUR[0], FUR[1], 54, 59, 26, 24), 54, 59, 26, 24);
+    oval(soft(MZ[0], MZ[1], 54, 67, 12, 9.5), 54, 67, 12, 9.5);
+    if (asleep) {
+      [44, 64].forEach(function (x) { node('path', { d: 'M' + (x - 3.6) + ',55.6q3.6,3 7.2,0', fill: 'none', stroke: INK, 'stroke-width': 1.7, 'stroke-linecap': 'round' }); });
+    } else {
+      var eyes = node('g', { 'class': 'bear-eyes' });
+      [44, 64].forEach(function (x) { oval(INK, x, 56, 3.4, 3.4, null, eyes); oval('#FFFFFF', x + 1.2, 54.8, 1.1, 1.1, null, eyes); });
+    }
+    oval(INK, 54, 63.5, 4, 2.9);
+    node('path', { d: 'M49,68.5q2.5,2.8 5,0q2.5,2.8 5,0', fill: 'none', stroke: INK, 'stroke-width': 1.5, 'stroke-linecap': 'round' });
+    [37, 71].forEach(function (x) { oval('#FF8FA3', x, 65, 4, 4, { 'fill-opacity': 0.45 }); });
+    flower(41, 38, 6, '#FFFFFF', '#FFFFFF'); flower(54, 34, 8, '#F2A9B8', '#D37E91'); flower(67, 38, 6, '#FFFFFF', '#FFFFFF');
+    return svg;
+  }
+  var bearHolders = document.querySelectorAll('[data-bear]');
+  for (var bh = 0; bh < bearHolders.length; bh++) bearHolders[bh].appendChild(bear(bearHolders[bh].getAttribute('data-bear') === 'asleep'));
+
+  // ---- daily watch time (Poppy's own rule) and the watch history. Rules are in time.js. ----
+  function todayNumber() { var now = Date.now(); return T.dayNumber(now, new Date(now).getTimezoneOffset()); }
+  /** { limit, day } for today. Unreadable = no limit, nothing watched. */
+  function readTime() {
+    var o = null;
+    try { o = JSON.parse(readRaw(K_TIME) || 'null'); } catch (e) {}
+    o = o && typeof o === 'object' ? o : {};
+    return { limit: T.cleanLimit(o.limit), day: T.forToday(T.cleanDay(o), todayNumber()) };
+  }
+  function writeTime(t) { write(K_TIME, JSON.stringify({ limit: t.limit, day: t.day.day, usedSeconds: t.day.usedSeconds, extraMinutes: t.day.extraMinutes })); }
+  /** True when no NEW video may start. */
+  function timeIsUpNow() { var t = readTime(); return T.timeIsUp(t.limit, t.day); }
+  function readHistory() { try { return T.historyParse(readRaw(K_HISTORY)); } catch (e) { return []; } }
+  function writeHistory(list) { try { write(K_HISTORY, JSON.stringify(list)); } catch (e) { /* history must never stop a video */ } }
+  /** Old rows and rows of "Made for Kids" videos delete themselves. */
+  function tidyHistory() {
+    var before = readHistory(), yes = [];
+    try { yes = library.kidsYesIds(); } catch (e) {}
+    var after = T.historyForget(T.historyPrune(before, Date.now()), yes);
+    if (after.length !== before.length) writeHistory(after);
+    return after;
+  }
+
+  // Counting. Only the CHILD's player counts, and only while it really plays.
+  var lastTick = 0, carry = 0, playStart = 0, playSeconds = 0;
+  function resetCount() { lastTick = 0; carry = 0; playStart = Date.now(); playSeconds = 0; }
+  function countTick(playing) {
+    var now = Date.now();
+    if (!playing) { lastTick = 0; return; }
+    if (lastTick) carry += Math.max(0, Math.min(T.MAX_STEP_SECONDS, (now - lastTick) / 1000));
+    lastTick = now;
+    if (carry < 1) return;
+    var secs = Math.floor(carry); carry -= secs;
+    try {
+      var t = readTime(); t.day = T.addWatched(t.day, secs); writeTime(t);
+      // Time ran out: the playing video may finish, but nothing new can be picked.
+      if (T.timeIsUp(t.limit, t.day)) $('more').textContent = '';
+    } catch (e) {}
+    playSeconds += secs;
+    // "Made for Kids" videos (and not-looked-up ones) get no history row.
+    if (T.mayRecord(library.kidsOf(VID))) writeHistory(T.historyRecord(readHistory(), VID, playStart, playSeconds, now));
+  }
 
   // ---- start page buttons. They only SORT approvedList(); they can never add a video. ----
   function readShelves() { try { return S.parse(readRaw(K_SHELVES)); } catch (e) { return S.defaults(); } }
@@ -70,11 +176,36 @@
     return svg;
   }
   /** One button of the start page. It shows nothing from YouTube: a picture and the parent's own name. */
-  function tile(shelf) {
-    var b = el('button', 'tile tint-' + shelf.tint); b.type = 'button';
-    b.setAttribute('data-shelf', shelf.id);
-    var pic = el('span', 'pic'); pic.appendChild(shelfPicture(shelf.icon));
-    b.appendChild(pic); b.appendChild(el('span', 'tname', shelf.name));
+  function tile(shelf, inside) {
+    var b, pic;
+    if (look.start === 'BEAR') {
+      // light button, thick outline, solid lip
+      b = el('button', 'tile hello');
+      pic = el('span', 'sq'); pic.appendChild(shelfPicture(shelf.icon));
+      b.appendChild(pic); b.appendChild(el('span', 'tname', shelf.name));
+      var next = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); next.setAttribute('viewBox', '0 0 24 24'); next.setAttribute('class', 'next'); next.setAttribute('aria-hidden', 'true');
+      var np = document.createElementNS('http://www.w3.org/2000/svg', 'path'); np.setAttribute('d', 'M9.5 5l7 7-7 7'); np.setAttribute('fill', 'none'); np.setAttribute('stroke', 'currentColor'); np.setAttribute('stroke-width', '3'); np.setAttribute('stroke-linecap', 'round'); np.setAttribute('stroke-linejoin', 'round');
+      next.appendChild(np); b.appendChild(next);
+    } else if (look.start === 'PEEK') {
+      // Up to three of the button's own APPROVED videos as small pictures:
+      // YouTube's pictures, only cropped, nothing drawn on them. They are
+      // decoration: the whole button opens the list, a picture starts nothing.
+      b = el('button', 'tile peek');
+      var three = el('span', 'three');
+      for (var i = 0; i < 3; i++) {
+        var one = inside[i];
+        if (one && isVideoId(one.id)) { var im = el('img'); im.alt = ''; im.draggable = false; im.loading = 'lazy'; im.decoding = 'async'; im.src = 'https://i.ytimg.com/vi/' + one.id + '/mqdefault.jpg'; three.appendChild(im); }
+        else three.appendChild(el('i'));
+      }
+      var line = el('span', 'line'); pic = el('span', 'ic'); pic.appendChild(shelfPicture(shelf.icon));
+      line.appendChild(pic); line.appendChild(el('span', 'tname', shelf.name));
+      b.appendChild(three); b.appendChild(line);
+    } else {
+      b = el('button', 'tile block tint-' + shelf.tint);
+      pic = el('span', 'pic'); pic.appendChild(shelfPicture(shelf.icon));
+      b.appendChild(pic); b.appendChild(el('span', 'tname', shelf.name));
+    }
+    b.type = 'button'; b.setAttribute('data-shelf', shelf.id); b.setAttribute('aria-label', shelf.name);
     b.addEventListener('click', function () { if (gate !== 'CHILD') return; shelfId = shelf.id; showHome(); });
     return b;
   }
@@ -101,9 +232,13 @@
     b.setAttribute('data-video', video.id);
     b.setAttribute('aria-label', 'Play: ' + video.title);
     var strip = document.createElement('div'); strip.className = 'strip';
+    var words = document.createElement('div'); words.className = 'words';
     var name = document.createElement('div'); name.className = 'name'; name.textContent = video.title;
+    // The channel's name: shown by the "Toy block" and "Picture first" looks (app.css).
+    var by = document.createElement('div'); by.className = 'by'; by.textContent = video.channelTitle || '';
     var go = document.createElement('div'); go.className = 'go';
-    strip.appendChild(name); strip.appendChild(go);
+    words.appendChild(name); words.appendChild(by);
+    strip.appendChild(words); strip.appendChild(go);
     b.appendChild(picture(video.id)); b.appendChild(strip);
     b.addEventListener('click', function () { play(video.id); });
     return b;
@@ -116,7 +251,7 @@
 
   // --------------------------------------------------------------- screens
 
-  var SCREENS = ['cannot', 'agree', 'privacy', 'pin', 'parent', 'preview', 'home', 'player'];
+  var SCREENS = ['cannot', 'agree', 'privacy', 'pin', 'parent', 'preview', 'addtime', 'home', 'timeup', 'player'];
   /** Exactly one screen shows. Any screen but the player closes the player. */
   function show(id) {
     if (id !== 'player' && id !== 'preview') closePlayer();
@@ -130,6 +265,7 @@
     closePlayer();
     if (!mayUseChildMode()) { route(); return; }
     gate = 'CHILD';
+    if (timeIsUpNow()) { $('lock2-hint').hidden = true; show('timeup'); return; }   // instead of everything else
     var g = shelfGroups();
     var open = null;
     for (var i = 0; i < g.shelves.length; i++) if (g.shelves[i].id === shelfId) open = g.shelves[i];
@@ -143,13 +279,23 @@
     } else {
       // the start page. With no approved video there is no button: "No videos yet".
       $('grid').textContent = '';
-      g.shelves.forEach(function (sh) { tiles.appendChild(tile(sh)); });
+      tiles.className = look.start === 'TILES' ? 'tiles' : 'tiles one';
+      if (look.start === 'BEAR' && g.shelves.length) {
+        // The bear says hello. Words only; nothing here can be tapped.
+        var top = el('div', 'hello-top'), hb = el('span', 'hellobear'); hb.appendChild(bear(false));
+        top.appendChild(hb); top.appendChild(el('div', 'bubble', 'Hello! What shall we watch?'));
+        tiles.appendChild(top);
+      }
+      g.shelves.forEach(function (sh) { tiles.appendChild(tile(sh, g.videos[sh.id] || [])); });
     }
+    // In the "Bear says hello" look the big bear greets, so the small one in the bar rests.
+    var smallBear = !(look.start === 'BEAR' && !open && g.shelves.length);
     tiles.hidden = !!open; $('grid').hidden = !open;
-    $('brand').hidden = $('brand-bear').hidden = !!open;
+    $('brand').hidden = !!open; $('brand-bear').hidden = !!open || !smallBear;
     $('shelf-back').hidden = $('shelf-head').hidden = !open;
     $('empty').hidden = g.shelves.length > 0;
     $('lock-hint').hidden = true;
+    drawOffline();
     show('home');
   }
 
@@ -208,6 +354,7 @@
       unknown++;
       if (unknown >= UNKNOWN_MAX) { leave(); return; }                        // plays, but will not say what
     } else unknown = 0;
+    if (stageEl === $('stage')) countTick(s === 1);                           // watch time: child player only
     if (s === 0) leave();                                                     // the video ended
   }
 
@@ -262,6 +409,8 @@
     var video = findApproved(id);
     if (!video) { showHome(); return; }       // not approved = never played
     if (gate !== 'CHILD' || !mayUseChildMode()) { route(); return; }
+    if (timeIsUpNow()) { showHome(); return; }   // time is up: no new video starts
+    resetCount();
     $('title').textContent = video.title;
     $('channel').textContent = video.channelTitle || '';
     // The list under the player = the other videos of the SAME button.
@@ -273,6 +422,16 @@
 
   $('back').addEventListener('click', showHome);
   $('shelf-back').addEventListener('click', function () { shelfId = null; showHome(); });
+
+  // Without internet Poppy still opens (sw.js keeps its own files), but no video can play.
+  function drawOffline() { $('offline').hidden = navigator.onLine !== false; }
+  window.addEventListener('online', drawOffline);
+  window.addEventListener('offline', drawOffline);
+  // Keep a copy of Poppy's own files on the phone. If this fails, Poppy works as before, online only.
+  try {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost'))
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+  } catch (e) {}
 
   // No background play: pause whenever this page is not visible.
   function pauseNow() { try { if (player && ready) player.pauseVideo(); } catch (e) {} }
@@ -288,7 +447,7 @@
   // Step W3: saved things, agreement, PIN, Parent Mode gate
   // ======================================================================
 
-  var PRIVACY_VERSION = 3;   // raise when PRIVACY_TEXT changes what Poppy stores or does
+  var PRIVACY_VERSION = 4;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
     'By using Poppy you agree to be bound by the YouTube Terms of Service:\nhttps://www.youtube.com/t/terms\n\n' +
@@ -299,7 +458,9 @@
     'keeps: that you agreed to this text, your PIN (only as a scrambled check value), the count of wrong ' +
     'PIN tries, your YouTube API key, the videos and channels you saved with their names from YouTube, ' +
     'your blocked words, your start page buttons (their names and which channel belongs to which), ' +
-    'and how many searches were made today. It keeps no watch history.\n\n' +
+    'how many searches were made today, the daily watch time you set and how long was watched today, ' +
+    'and a watch history for you (which video, when, for how long; kept for 30 days; you can clear it ' +
+    'in Settings). Videos that YouTube marks as "made for kids" are never written into the history.\n\n' +
     'WHERE THE PAGE COMES FROM\n' +
     'Poppy is a web page. Its files are handed out by GitHub Pages. Like every website, that host sees ' +
     'your phone\'s internet address when the page loads. Poppy sends it nothing else.\n\n' +
@@ -310,6 +471,10 @@
     'described in Google\'s Privacy Policy. Poppy does not block or change this. When Poppy asks YouTube ' +
     'for videos and channels, it sends your API key, this website\'s name, what you searched for and the ' +
     'links you opened.\n\n' +
+    'WITHOUT INTERNET\n' +
+    'So that Poppy still opens without internet, the browser keeps a copy of Poppy\'s own files on this ' +
+    'phone (the page itself, not your list and nothing from YouTube). Videos need internet to play. ' +
+    'Poppy also remembers the look you chose (theme, cards, start page).\n\n' +
     'KEEPING IT FRESH, AND DELETING\n' +
     'Saved names from YouTube are refreshed at least every 30 days; what cannot be refreshed is hidden. ' +
     'You can remove any channel or word, and hide or block any video, in Parent Mode. To delete everything ' +
@@ -378,7 +543,12 @@
     }
     if (!hasAgreed()) { gate = 'CHILD'; show('agree'); return; }
     if (!hasPin()) { gate = 'CHILD'; startCreatePin(); return; }
-    if (gate === 'PARENT') { if (previewing) show('preview'); else { show('parent'); renderParent(); } return; }
+    if (gate === 'PARENT') {
+      if (wantTime) { drawAddTime(); show('addtime'); }
+      else if (previewing) show('preview');
+      else { show('parent'); renderParent(); if (pendingImport) askImport(); }
+      return;
+    }
     if (gate === 'PIN') { if (readingPrivacy) show('privacy'); else show('pin'); return; }
     showHome();
   }
@@ -386,6 +556,7 @@
   function toChild() {
     gate = 'CHILD'; readingPrivacy = false; previewing = false; stopPinTimer();
     shelfId = null; editing = null;   // Child Mode always starts on the start page
+    wantTime = false;
     lastStep = null; message = null;
     document.body.classList.remove('parent-side');
     route();
@@ -503,24 +674,49 @@
 
   // ---- the lock on the child home: it must be HELD for 2 seconds ----
   // Counted with the clock, so switching animations off cannot shorten it.
-  var HOLD_MS = 2000, holdStart = 0, holdTimer = null;
-  var lock = $('lock');
-  function holdEnd(open) {
-    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-    var held = holdStart ? Date.now() - holdStart : 0;
-    holdStart = 0; lock.classList.remove('holding');
-    if (open && held >= HOLD_MS && gate === 'CHILD' && !$('home').hidden) startEnterPin();
-    else if (held > 0) $('lock-hint').hidden = false;
+  var HOLD_MS = 2000;
+  var wantTime = false;   // the PIN was asked from "Time is up": it opens "Add time", not Parent Mode
+  function wireLock(lock, hint, screen, forTime) {
+    var holdStart = 0, holdTimer = null;
+    function open() { wantTime = forTime; startEnterPin(); }
+    function holdEnd(opening) {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      var wasHolding = holdStart > 0, held = wasHolding ? Date.now() - holdStart : 0;
+      holdStart = 0; lock.classList.remove('holding');
+      if (opening && held >= HOLD_MS && gate === 'CHILD' && !$(screen).hidden) open();
+      else if (wasHolding) hint.hidden = false;      // also for the very shortest tap
+    }
+    lock.addEventListener('pointerdown', function (e) {
+      if (e.button) return;
+      holdStart = Date.now(); lock.classList.add('holding');
+      try { lock.setPointerCapture(e.pointerId); } catch (x) {}
+      holdTimer = setTimeout(function () { holdEnd(true); }, HOLD_MS);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { lock.addEventListener(n, function () { if (holdStart) holdEnd(false); }); });
+    // A screen reader or a keyboard "presses" without holding; the PIN still protects.
+    lock.addEventListener('click', function (e) { if (e.detail === 0 && gate === 'CHILD' && !$(screen).hidden) open(); });
   }
-  lock.addEventListener('pointerdown', function (e) {
-    if (e.button) return;
-    holdStart = Date.now(); lock.classList.add('holding');
-    try { lock.setPointerCapture(e.pointerId); } catch (x) {}
-    holdTimer = setTimeout(function () { holdEnd(true); }, HOLD_MS);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { lock.addEventListener(n, function () { if (holdStart) holdEnd(false); }); });
-  // A screen reader or a keyboard "presses" without holding; the PIN still protects.
-  lock.addEventListener('click', function (e) { if (e.detail === 0 && gate === 'CHILD') startEnterPin(); });
+  wireLock($('lock'), $('lock-hint'), 'home', false);
+  wireLock($('lock2'), $('lock2-hint'), 'timeup', true);
+
+  // ---- "Add time for today" (after the PIN, from "Time is up") ----
+  function minutesText(seconds) { var m = Math.floor(seconds / 60); return m === 1 ? '1 minute' : m + ' minutes'; }
+  function drawAddTime() {
+    var t = readTime();
+    $('addtime-now').textContent = 'Watched today: ' + minutesText(t.day.usedSeconds) + '. Limit: ' + (t.limit ? minutesText((t.limit + t.day.extraMinutes) * 60) + (t.day.extraMinutes ? ' (with the time you added)' : '') : 'none') + '.';
+  }
+  var addButtons = document.querySelectorAll('#addtime [data-add]');
+  for (var ab = 0; ab < addButtons.length; ab++) (function (b) {
+    b.addEventListener('click', function () {
+      if (gate !== 'PARENT' || !wantTime) return;
+      try { var t = readTime(); t.day = T.addExtra(t.day, parseInt(b.getAttribute('data-add'), 10)); writeTime(t); } catch (e) {}
+      toChild();
+    });
+  })(addButtons[ab]);
+  $('addtime-back').addEventListener('click', toChild);
+  $('addtime-parent').addEventListener('click', function () { if (gate === 'PARENT') { wantTime = false; openParentTab(); route(); } });
+  // A new day ends "Time is up" by itself.
+  setInterval(function () { if (gate === 'CHILD' && !$('timeup').hidden && !timeIsUpNow()) showHome(); }, 30000);
 
   // ---- Parent Mode and the PIN screen close by themselves ----
   var IDLE_MS = 2 * 60 * 1000, lastTouch = Date.now();
@@ -625,6 +821,7 @@
   function closeAsk() { askYes = null; $('ask').hidden = true; }
   function ask(title, text, yesLabel, danger, onYes) {
     if (!inParent()) return;
+    pendingImportAsked = false;
     $('ask-title').textContent = title; $('ask-text').textContent = text;
     $('ask-yes').textContent = yesLabel; $('ask-yes').className = danger ? 'pill danger' : 'pill light';
     askYes = onYes; $('ask').hidden = false;
@@ -958,7 +1155,134 @@
     });
   }
 
+  // ---- Settings: daily watch time, history, save / restore ----
+  function changeLimit(to) {
+    if (!inParent()) return;
+    try { var t = readTime(); t.limit = T.cleanLimit(to); writeTime(t); message = null; } catch (e) { say('Poppy could not save the limit.', true); }
+    renderParent();
+  }
+  $('limit-less').addEventListener('click', function () { changeLimit(readTime().limit - T.STEP_MINUTES); });
+  $('limit-more').addEventListener('click', function () { changeLimit(readTime().limit + T.STEP_MINUTES); });
+  $('limit-none').addEventListener('click', function () { changeLimit(T.NO_LIMIT); });
+  $('history-clear').addEventListener('click', function () {
+    ask('Clear the watch history?', 'All rows of the watch history are deleted. This cannot be undone. The watch time of today stays.', 'Clear history', true,
+      function () { try { write(K_HISTORY, '[]'); say('History cleared.'); } catch (e) { say('Poppy could not clear the history.', true); } renderParent(); });
+  });
+  function renderTime() {
+    var t = readTime();
+    $('limit-value').textContent = t.limit ? t.limit + ' minutes a day' : 'No limit';
+    $('limit-less').disabled = t.limit <= T.NO_LIMIT; $('limit-more').disabled = t.limit >= T.MAX_LIMIT_MINUTES; $('limit-none').disabled = t.limit === T.NO_LIMIT;
+    $('limit-today').textContent = 'Watched today: ' + minutesText(t.day.usedSeconds) + (t.day.extraMinutes ? '. Added for today: ' + t.day.extraMinutes + ' minutes.' : '.');
+    var rows = tidyHistory().slice().sort(function (a, b) { return b.startedAt - a.startedAt; });
+    var box = $('history-list'); box.textContent = '';
+    if (!rows.length) box.appendChild(el('p', 'hint', 'Nothing here.'));
+    var titles = {}; library.videos.forEach(function (v) { titles[v.id] = v.title; });
+    rows.slice(0, 200).forEach(function (r) {
+      var row = el('div', 'row histrow'); row.setAttribute('data-history', r.id);
+      var words = el('div', 'words');
+      words.appendChild(el('div', 'rtitle', titles[r.id] || 'A video that is no longer in your list'));
+      words.appendChild(el('div', 'rsub', new Date(r.startedAt).toLocaleString() + ' \u00B7 ' + (r.seconds < 60 ? r.seconds + ' seconds' : minutesText(r.seconds))));
+      row.appendChild(smallPicture(r.id)); row.appendChild(words); box.appendChild(row);
+    });
+    $('history-clear').hidden = !rows.length;
+  }
+
+  // Save the list to a file. The file holds no key, no PIN, no watch time, no history.
+  $('export-list').addEventListener('click', function () {
+    if (!inParent()) return;
+    var text, name = 'poppy-list-' + new Date().toLocaleDateString('en-CA') + '.json';
+    try { text = library.exportJson(); } catch (e) { say('Poppy could not make the file.', true); renderParent(); return; }
+    var done = function () { if (inParent()) { say('The list was handed to the phone as "' + name + '".'); renderParent(); } };
+    try {
+      var file = new File([text], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).then(done, function () {});     // the phone's own "share / save to Files" sheet
+        return;
+      }
+    } catch (e) {}
+    try {
+      var a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      done();
+    } catch (e) { say('This browser could not save the file.', true); renderParent(); }
+  });
+
+  // Restore from a file. The file is only READ here; the list changes after
+  // the parent says yes, in Parent Mode. If picking the file made Poppy go
+  // back to Child Mode, the question waits (in memory only) for the next PIN.
+  var pendingImport = null;
+  $('import-list').addEventListener('click', function () { if (inParent()) { $('import-file').value = ''; $('import-file').click(); } });
+  $('import-file').addEventListener('change', function () {
+    var f = $('import-file').files && $('import-file').files[0];
+    if (!f) return;
+    var refuse = function () { pendingImport = null; if (inParent()) { say('That is not a Poppy list file, or it is damaged. Nothing was changed.', true); renderParent(); } };
+    if (f.size > 5 * 1024 * 1024) { refuse(); return; }
+    var reader = new FileReader();
+    reader.onerror = refuse;
+    reader.onload = function () {
+      var backup = L.parseExport(typeof reader.result === 'string' ? reader.result : '', Date.now());
+      if (!backup) { refuse(); return; }
+      pendingImport = backup;
+      if (inParent() && !$('parent').hidden) { tab = 'settings'; renderParent(); askImport(); }
+    };
+    reader.readAsText(f);
+    try { $('import-file').value = ''; } catch (e) {}   // so the same file can be picked again later
+  });
+  function countText(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function askImport() {
+    var b = pendingImport;
+    if (!b || !inParent()) return;
+    ask('Replace the list with this file?',
+      'The file holds ' + countText(b.videos.length, 'video', 'videos') + ', ' + countText(b.channels.length, 'channel', 'channels') + ', ' +
+      countText(b.blockedIds.length, 'blocked video', 'blocked videos') + ' and ' + countText(b.blockedWords.length, 'blocked word', 'blocked words') + '. ' +
+      'Your list here (' + countText(library.videos.length, 'video', 'videos') + ', ' + countText(library.channels.length, 'channel', 'channels') + ', ' +
+      countText(library.blockedIds.length, 'blocked video', 'blocked videos') + ', ' + countText(library.blockedWords.length, 'blocked word', 'blocked words') + ') is removed. ' +
+      'Nothing from a file is approved: the child sees no video until Poppy has asked YouTube about them and you have approved them in Review.',
+      'Replace the list', true, function () {
+        pendingImport = null;
+        try { library.replaceWith(b); } catch (e) { say(e.message, true); renderParent(); return; }
+        lastStep = null; clearResults();
+        if (!getKey()) { say('List replaced. Enter your API key: until Poppy has asked YouTube about the videos, they stay hidden.'); renderParent(); return; }
+        work(function () {
+          return refreshOld().then(lookUpKids).then(function () {
+            var waiting = library.videos.filter(function (v) { return library.decide(v) === 'WAITING'; }).length;
+            say('List replaced. ' + countText(waiting, 'video waits', 'videos wait') + ' in Review.');
+          });
+        });
+      });
+    // "Cancel" forgets the file.
+    pendingImportAsked = true;
+  }
+  var pendingImportAsked = false;
+  $('ask-no').addEventListener('click', function () { if (pendingImportAsked) { pendingImport = null; pendingImportAsked = false; } });
+  $('ask-yes').addEventListener('click', function () { pendingImportAsked = false; });
+
+  // ---- Settings: theme, card look, start page look ----
+  function chooser(boxId, names, current, key, swatch) {
+    var box = $(boxId); box.textContent = '';
+    Object.keys(names).forEach(function (k) {
+      var b = el('button', 'pill pick choice' + (current === k ? ' on' : '')); b.type = 'button'; b.setAttribute('data-' + key, k);
+      if (swatch) b.appendChild(el('span', 'swatch sw-' + k));
+      b.appendChild(el('span', '', names[k]));
+      b.addEventListener('click', function () {
+        if (!inParent()) return;
+        var next = { theme: look.theme, card: look.card, start: look.start }; next[key] = k;
+        try { write(K_LOOK, JSON.stringify(next)); look = next; applyLook(); message = null; } catch (e) { say('Poppy could not save the look.', true); }
+        renderParent();
+      });
+      box.appendChild(b);
+    });
+  }
+  function renderLook() {
+    chooser('theme-list', THEME_NAMES, look.theme, 'theme', true);
+    chooser('card-list', CARD_NAMES, look.card, 'card', false);
+    chooser('start-list', START_NAMES, look.start, 'start', false);
+  }
+
   function renderSettings() {
+    renderLook();
+    renderTime();
     renderShelves();
     var has = !!getKey();
     $('start-here').hidden = has;
@@ -1012,6 +1336,7 @@
       else if (gate === 'CHILD' && !$('home').hidden) showHome();   // new "Allow all" videos appear; nothing else changes
     });
   }
+  tidyHistory();
   setTimeout(dailyCheck, 3000);
   setInterval(dailyCheck, 10 * 60 * 1000);
 

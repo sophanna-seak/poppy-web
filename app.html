@@ -5,7 +5,7 @@
 <title>Poppy</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <!-- The page may load its own files, YouTube's player and pictures, and ask YouTube's data service. Nothing else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src https://youtube.googleapis.com; style-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src https://youtube.googleapis.com; style-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#FFE8EE">
@@ -13,23 +13,24 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Poppy">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="app.webmanifest">
 <link rel="icon" href="icon-180.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
 </head>
 <body>
 
 <!-- Shown only if the browser cannot save or cannot scramble the PIN. Nothing else opens then. -->
 <main id="cannot" class="screen page" hidden>
-  <img class="bigbear" src="icon-180.png" alt="" draggable="false">
+  <span class="bigbear" data-bear="awake"></span>
   <h1 class="h1">Poppy cannot start here</h1>
   <p id="cannot-why" class="lead"></p>
 </main>
 
 <!-- BEFORE YOU START. Nothing else in Poppy opens before "I agree". -->
 <main id="agree" class="screen page" hidden>
-  <img class="bigbear" src="icon-180.png" alt="" draggable="false">
+  <span class="bigbear" data-bear="awake"></span>
   <h1 class="h1">Before you start</h1>
   <p class="lead">For parents. Please read this once. Poppy opens after you agree.</p>
   <div class="privacy-text"></div>
@@ -39,7 +40,7 @@
 
 <!-- The same text, for reading again from the PIN screen. Unlocks nothing. -->
 <main id="privacy" class="screen page" hidden>
-  <img class="bigbear" src="icon-180.png" alt="" draggable="false">
+  <span class="bigbear" data-bear="awake"></span>
   <h1 class="h1">Privacy and terms</h1>
   <div class="privacy-text"></div>
   <button id="privacy-back" class="big" type="button">Back</button>
@@ -48,7 +49,7 @@
 <!-- PIN: choosing it (first start) and typing it (the lock). -->
 <main id="pin" class="screen pinscreen" hidden>
   <div class="pinwords">
-    <img class="bigbear" src="icon-180.png" alt="" draggable="false">
+    <span class="bigbear" data-bear="awake"></span>
     <h1 id="pin-title" class="h1"></h1>
     <div id="pin-dots" class="dots" role="img"><i></i><i></i><i></i><i></i></div>
     <p id="pin-note" class="note"></p>
@@ -113,6 +114,33 @@
     <input id="word-text" class="field" type="text" placeholder="A word to block" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="60" aria-label="A word to block">
     <div class="buttons"><button id="word-add" class="pill" type="button">Block this word</button></div>
     <div id="word-list"></div>
+    <h2 class="h2">Theme</h2>
+    <div id="theme-list" class="buttons"></div>
+    <h2 class="h2">Video cards</h2>
+    <div id="card-list" class="buttons"></div>
+    <h2 class="h2">Start page look</h2>
+    <div id="start-list" class="buttons"></div>
+    <p class="hint">These three change only how Poppy looks. YouTube's player, its pictures and the video names stay as they are.</p>
+    <h2 class="h2">Daily watch time</h2>
+    <p id="limit-value" class="value"></p>
+    <div class="buttons">
+      <button id="limit-less" class="pill" type="button">&minus; 15 minutes</button>
+      <button id="limit-more" class="pill" type="button">+ 15 minutes</button>
+      <button id="limit-none" class="pill outline" type="button">No limit</button>
+    </div>
+    <p id="limit-today" class="hint"></p>
+    <p class="hint">This limit is Poppy's own rule, not YouTube's. Only time while a video is really playing is counted. When the time is used up, the video that is playing may finish; after that Poppy shows "Time is up" until the next day. With the PIN you can add time for today.</p>
+    <h2 class="h2">Watch history</h2>
+    <p class="hint">What was watched in Child Mode in the last 30 days. It stays in this browser on this phone and is shown only here. Videos that YouTube marks as "made for kids" are not written down, so this list can be empty or short.</p>
+    <div id="history-list"></div>
+    <div class="buttons"><button id="history-clear" class="pill outline danger" type="button">Clear history</button></div>
+    <h2 class="h2">Save and restore the list</h2>
+    <p class="hint">"Save the list to a file" writes your videos, channels and blocks to a file (no key, no PIN). The same file can be opened by Poppy on the Android phone and the other way round. "Restore from a file" REPLACES the list here. A file never approves: every video from a file waits in Review.</p>
+    <div class="buttons">
+      <button id="export-list" class="pill" type="button">Save the list to a file</button>
+      <button id="import-list" class="pill outline" type="button">Restore from a file</button>
+    </div>
+    <input id="import-file" type="file" accept=".json,application/json,text/plain" hidden>
     <h2 class="h2">Start page</h2>
     <p class="hint">Child Mode opens on a page with these buttons. Mark each channel with a button in "Channels". The child sees a button only when it holds a video you allowed; everything you have not marked is on the button "Fun" (you can rename that one, but not remove it).</p>
     <div id="shelf-list"></div>
@@ -172,7 +200,7 @@
 <!-- CHILD HOME. Only approved videos are ever put here (see app.js). No search, no links. -->
 <main id="home" class="screen" hidden>
   <header class="topbar">
-    <img id="brand-bear" class="bear" src="icon-180.png" alt="" draggable="false">
+    <span id="brand-bear" class="bear" data-bear="awake"></span>
     <div id="brand" class="names">
       <div class="poppy">Poppy</div>
       <div class="from">Videos from YouTube</div>
@@ -188,6 +216,39 @@
   <div id="tiles" class="tiles" hidden></div>
   <div id="grid" class="grid"></div>
   <p id="empty" class="empty" hidden>No videos yet</p>
+  <p id="offline" class="offline" hidden>No internet. Videos cannot play right now.</p>
+</main>
+
+<!-- TIME IS UP. Shown INSTEAD of the child home and the player, never over a player. -->
+<main id="timeup" class="screen" hidden>
+  <header class="topbar">
+    <div class="names"></div>
+    <button id="lock2" class="lock" type="button" aria-label="Parent lock: hold for 2 seconds"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0v3H9zm3 7a1.6 1.6 0 0 1 .8 3v1.6h-1.6V17a1.6 1.6 0 0 1 .8-3z"/></svg></button>
+  </header>
+  <p id="lock2-hint" class="lock-hint" hidden>For parents: hold the lock for 2 seconds.</p>
+  <div class="sleep">
+    <div class="moon" aria-hidden="true"></div>
+    <span id="sleep-bear" class="bigbear" data-bear="asleep"></span>
+    <h1 class="h1">Time is up</h1>
+    <p class="sleep-text">See you tomorrow!</p>
+  </div>
+</main>
+
+<!-- More time for today. Only reachable with the correct PIN. -->
+<main id="addtime" class="screen" hidden>
+  <div class="page">
+    <h1 class="h1">Add time for today</h1>
+    <p id="addtime-now" class="hint"></p>
+    <div class="buttons centre">
+      <button class="big slim" type="button" data-add="15">+15 minutes</button>
+      <button class="big slim" type="button" data-add="30">+30 minutes</button>
+      <button class="big slim" type="button" data-add="60">+60 minutes</button>
+    </div>
+    <div class="buttons centre">
+      <button id="addtime-parent" class="pill outline" type="button">Open Parent Mode</button>
+      <button id="addtime-back" class="pill outline" type="button">Back</button>
+    </div>
+  </div>
 </main>
 
 <!-- PLAYER. YouTube's own player; nothing is ever drawn over it. -->
@@ -209,6 +270,7 @@
 <script src="rules.js"></script>
 <script src="library.js"></script>
 <script src="shelves.js"></script>
+<script src="time.js"></script>
 <script src="api.js"></script>
 <script src="app.js"></script>
 </body>
