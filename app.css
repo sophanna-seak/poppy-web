@@ -1,0 +1,103 @@
+/* Poppy web app, step W2. Colours = the Android app's Blush theme. The full look comes in W6. */
+:root {
+  --back: #FFE8EE; --card: #FFFFFF; --ink: #5B3A29; --soft: rgba(91, 58, 41, .85);
+  --fill: #D37E91; --on-fill: #3B2118; --accent: #A6485F; --placeholder: #F8CDD6;
+  --gap: 12px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--back); color: var(--ink); }
+body {
+  font: 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* A child's long press or double tap must not select, zoom or open a menu. */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  touch-action: manipulation; overscroll-behavior: none;
+}
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; border: 0; padding: 0; margin: 0; background: none; cursor: pointer; text-align: left; }
+img { -webkit-user-drag: none; pointer-events: none; }
+
+.screen {
+  min-height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* ---------- child home ---------- */
+.topbar { display: flex; align-items: center; height: 56px; padding: 0 var(--gap); }
+.bear { width: 36px; height: 36px; border-radius: 50%; }
+.names { margin-left: 8px; min-width: 0; }
+.poppy { color: var(--accent); font-size: 22px; line-height: 24px; font-weight: 800; }
+.from { color: var(--soft); font-size: 12px; line-height: 14px; }
+.grid { display: grid; grid-template-columns: 1fr; gap: var(--gap); padding: 4px var(--gap) var(--gap); }
+.empty { text-align: center; font-size: 22px; padding: 48px 16px; }
+.build { color: var(--soft); font-size: 12px; text-align: center; padding: 0 16px 16px; margin: 0; }
+
+/* A video card ("Play tab" look): the picture to the edges, the name on a coloured strip. */
+.card {
+  display: block; width: 100%; overflow: hidden; border-radius: 20px;
+  background: var(--fill); color: var(--on-fill);
+  border: 1.5px solid var(--accent); box-shadow: 0 3px 8px rgba(59, 33, 24, .18);
+  transition: transform .12s ease-out;
+}
+.card:active { transform: scale(.96); }
+.card .pic { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--placeholder); }
+.card .strip { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 64px; }
+.card .name {
+  flex: 1; min-width: 0; font-size: 18px; font-weight: 700; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card .go {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--card);
+  border: 1px solid var(--on-fill); display: flex; align-items: center; justify-content: center;
+}
+.card .go::before {
+  content: ""; margin-left: 3px;
+  border-style: solid; border-width: 8px 0 8px 13px; border-color: transparent transparent transparent var(--ink);
+}
+
+/* ---------- player ---------- */
+/* Black behind the player, the player edge to edge, never more than 60% of the height. */
+.stage { background: #000; width: 100%; display: flex; justify-content: center; }
+.stage iframe {
+  display: block; border: 0; aspect-ratio: 16 / 9;
+  width: min(100%, calc(60vh * 16 / 9)); width: min(100%, calc(60dvh * 16 / 9));
+}
+.info { display: flex; align-items: center; gap: 12px; padding: 6px var(--gap) 0; }
+.title {
+  flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 700; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.back {
+  flex: none; height: 47px; padding: 0 16px; border-radius: 24px; display: flex; align-items: center; gap: 8px;
+  background: var(--fill); color: var(--on-fill); border: 1.5px solid var(--accent);
+  font-size: 17px; font-weight: 800; transition: transform .12s ease-out;
+}
+.back:active { transform: scale(.94); }
+.more { display: grid; grid-template-columns: 1fr; gap: var(--gap); padding: 6px var(--gap) var(--gap); }
+
+/* A small card in the list under the player: picture left, name right. */
+.card.small { display: flex; align-items: stretch; border-radius: 16px; }
+.card.small .pic { width: 42%; max-width: 220px; flex: none; }
+.card.small .strip { flex: 1; min-width: 0; min-height: 0; padding: 8px 10px; }
+.card.small .name { font-size: 16px; -webkit-line-clamp: 3; }
+.card.small .go { width: 32px; height: 32px; }
+.card.small .go::before { border-width: 6px 0 6px 10px; margin-left: 2px; }
+
+/* ---------- wide window (600 or wider): the "phone open" layout ---------- */
+@media (min-width: 600px) {
+  :root { --gap: 16px; }
+  .bear { width: 40px; height: 40px; }
+  .poppy { font-size: 24px; line-height: 26px; }
+  .grid, .more { grid-template-columns: 1fr 1fr; }
+  .title { font-size: 22px; }
+}
+
+/* ---------- low window (phone held sideways): player left, list right ---------- */
+@media (max-height: 479px) and (min-width: 480px) {
+  #player:not([hidden]) { display: flex; height: 100%; min-height: 0; }
+  .watch { flex: 0 0 58%; min-width: 0; display: flex; flex-direction: column; }
+  .stage iframe { width: min(100%, calc((100vh - 64px) * 16 / 9)); width: min(100%, calc((100dvh - 64px) * 16 / 9)); }
+  .info { padding-bottom: 6px; }
+  .more { flex: 1; min-width: 0; overflow-y: auto; grid-template-columns: 1fr; align-content: start; -webkit-overflow-scrolling: touch; }
+}
+
+@media (prefers-reduced-motion: reduce) { .card, .back { transition: none; } .card:active, .back:active { transform: none; } }

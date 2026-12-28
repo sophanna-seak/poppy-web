@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Poppy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<!-- The page may load its own files, YouTube's player and YouTube's pictures. Nothing else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com; style-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#FFE8EE">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poppy">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- CHILD HOME. Only approved videos are ever put here (see app.js). No search, no links. -->
+<main id="home" class="screen">
+  <header class="topbar">
+    <img class="bear" src="icon-180.png" alt="" draggable="false">
+    <div class="names">
+      <div class="poppy">Poppy</div>
+      <div class="from">Videos from YouTube</div>
+    </div>
+  </header>
+  <div id="grid" class="grid"></div>
+  <p id="empty" class="empty" hidden>No videos yet</p>
+  <p class="build">Test build W2: a fixed list of 3 videos. No PIN and no Parent Mode yet.</p>
+</main>
+
+<!-- PLAYER. YouTube's own player; nothing is ever drawn over it. -->
+<main id="player" class="screen" hidden>
+  <div class="watch">
+    <div id="stage" class="stage"></div>
+    <div class="info">
+      <h1 id="title" class="title"></h1>
+      <button id="back" class="back" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 3 2.5 11.2a1 1 0 0 0 .65 1.76H5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-7.04h1.85a1 1 0 0 0 .65-1.76z"/></svg>
+        <span>Back home</span>
+      </button>
+    </div>
+  </div>
+  <div id="more" class="more"></div>
+</main>
+
+<noscript><p class="empty">Poppy needs JavaScript.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>
