@@ -17,14 +17,14 @@
 (function () {
   'use strict';
 
-  var R = window.PoppyRules, L = window.PoppyLibrary, Y = window.PoppyApi;
+  var R = window.PoppyRules, L = window.PoppyLibrary, Y = window.PoppyApi, S = window.PoppyShelves;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
   // ---- saving. Any failure is reported; nothing is guessed. ----
   var K_AGREED = 'poppy_agreed', K_PIN = 'poppy_pin', K_LOCK = 'poppy_pin_lock';
-  var K_LIB = 'poppy_library', K_KEY = 'poppy_api_key', K_SEARCH = 'poppy_search_count', K_TRY = 'poppy_daily_try';
+  var K_LIB = 'poppy_library', K_KEY = 'poppy_api_key', K_SEARCH = 'poppy_search_count', K_TRY = 'poppy_daily_try', K_SHELVES = 'poppy_shelves';
   function readRaw(key) { return localStorage.getItem(key); }
   function write(key, value) { localStorage.setItem(key, value); }
   function storageWorks() {
@@ -41,6 +41,43 @@
   function findApproved(id) { try { return library.findApproved(id); } catch (e) { return null; } }
   /** Everything the child may see. Any error = nothing. */
   function approvedList() { try { return library.approved(); } catch (e) { return []; } }
+
+  // ---- start page buttons. They only SORT approvedList(); they can never add a video. ----
+  function readShelves() { try { return S.parse(readRaw(K_SHELVES)); } catch (e) { return S.defaults(); } }
+  var shelfData = readShelves();
+  var shelfId = null;   // the button the child opened. Never saved: a fresh page opens on the start page.
+  /** The buttons the child sees and the approved videos on each. Any error = no buttons, no videos. */
+  function shelfGroups() { try { return S.group(shelfData, approvedList()); } catch (e) { return { shelves: [], videos: {} }; } }
+  /** The approved videos of the button the child opened; with no button open, none. */
+  function shelfVideos() { var g = shelfGroups(); return (shelfId !== null && g.videos[shelfId]) || []; }
+
+  var ICON_PATHS = {
+    BOOK: 'M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5C4.7 19 4 18.3 4 17.5zM13 4h5.5c.8 0 1.5.7 1.5 1.5v12c0 .8-.7 1.5-1.5 1.5H13zM6 20.2h12v1.6H6z',
+    STAR: 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z',
+    NOTE: 'M9 4.2 20 2v13.3a3.2 3.2 0 1 1-2-3V6.6l-7 1.4v9.3a3.2 3.2 0 1 1-2-3z',
+    PENCIL: 'M3 17.2V21h3.8L17.9 9.9l-3.8-3.8zM20.7 7.1a1 1 0 0 0 0-1.4l-2.4-2.4a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8z',
+    HEART: 'M12 21s-8.5-5.3-8.5-11.4A4.6 4.6 0 0 1 12 7.2a4.6 4.6 0 0 1 8.5 2.4C20.500 15.7 12 21 12 21z',
+    SUN: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.2 5.600l1.400-1.400 2.800 2.800-1.400 1.400zM15.600 17l1.400-1.400 2.800 2.800-1.400 1.400zM4.200 18.400l2.800-2.800 1.400 1.400-2.800 2.800zM15.600 7l2.800-2.800 1.400 1.400L17 8.400z'
+  };
+  /** The picture of a button. "Numbers" is the text 123. Built as elements, never from saved text. */
+  function shelfPicture(icon) {
+    if (icon === 'NUMBERS') return el('span', 'numbers', '123');
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('fill', 'currentColor'); p.setAttribute('d', ICON_PATHS[icon] || ICON_PATHS.STAR);
+    svg.appendChild(p);
+    return svg;
+  }
+  /** One button of the start page. It shows nothing from YouTube: a picture and the parent's own name. */
+  function tile(shelf) {
+    var b = el('button', 'tile tint-' + shelf.tint); b.type = 'button';
+    b.setAttribute('data-shelf', shelf.id);
+    var pic = el('span', 'pic'); pic.appendChild(shelfPicture(shelf.icon));
+    b.appendChild(pic); b.appendChild(el('span', 'tname', shelf.name));
+    b.addEventListener('click', function () { if (gate !== 'CHILD') return; shelfId = shelf.id; showHome(); });
+    return b;
+  }
 
   // ---------------------------------------------------------------- cards
 
@@ -93,9 +130,25 @@
     closePlayer();
     if (!mayUseChildMode()) { route(); return; }
     gate = 'CHILD';
-    var list = approvedList();
-    fill($('grid'), list, false);
-    $('empty').hidden = list.length > 0;
+    var g = shelfGroups();
+    var open = null;
+    for (var i = 0; i < g.shelves.length; i++) if (g.shelves[i].id === shelfId) open = g.shelves[i];
+    if (!open) shelfId = null;              // the button is gone or empty: back to the start page
+    var tiles = $('tiles'); tiles.textContent = '';
+    if (open) {
+      // one button's list
+      fill($('grid'), g.videos[open.id], false);
+      $('shelf-icon').textContent = ''; $('shelf-icon').appendChild(shelfPicture(open.icon));
+      $('shelf-name').textContent = open.name;
+    } else {
+      // the start page. With no approved video there is no button: "No videos yet".
+      $('grid').textContent = '';
+      g.shelves.forEach(function (sh) { tiles.appendChild(tile(sh)); });
+    }
+    tiles.hidden = !!open; $('grid').hidden = !open;
+    $('brand').hidden = $('brand-bear').hidden = !!open;
+    $('shelf-back').hidden = $('shelf-head').hidden = !open;
+    $('empty').hidden = g.shelves.length > 0;
     $('lock-hint').hidden = true;
     show('home');
   }
@@ -211,12 +264,15 @@
     if (gate !== 'CHILD' || !mayUseChildMode()) { route(); return; }
     $('title').textContent = video.title;
     $('channel').textContent = video.channelTitle || '';
-    fill($('more'), approvedList().filter(function (v) { return v.id !== video.id; }), true);
+    // The list under the player = the other videos of the SAME button.
+    shelfId = S.shelfIdFor(shelfData, video.channelId);
+    fill($('more'), shelfVideos().filter(function (v) { return v.id !== video.id; }), true);
     show('player');
     mount($('stage'), video.id, function (v) { return gate === 'CHILD' && !!findApproved(v); }, showHome);
   }
 
   $('back').addEventListener('click', showHome);
+  $('shelf-back').addEventListener('click', function () { shelfId = null; showHome(); });
 
   // No background play: pause whenever this page is not visible.
   function pauseNow() { try { if (player && ready) player.pauseVideo(); } catch (e) {} }
@@ -232,7 +288,7 @@
   // Step W3: saved things, agreement, PIN, Parent Mode gate
   // ======================================================================
 
-  var PRIVACY_VERSION = 2;   // raise when PRIVACY_TEXT changes what Poppy stores or does
+  var PRIVACY_VERSION = 3;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
     'By using Poppy you agree to be bound by the YouTube Terms of Service:\nhttps://www.youtube.com/t/terms\n\n' +
@@ -242,7 +298,8 @@
     'no analytics and no adverts of its own, and it sends your list to no one. In this browser Poppy ' +
     'keeps: that you agreed to this text, your PIN (only as a scrambled check value), the count of wrong ' +
     'PIN tries, your YouTube API key, the videos and channels you saved with their names from YouTube, ' +
-    'your blocked words, and how many searches were made today. It keeps no watch history.\n\n' +
+    'your blocked words, your start page buttons (their names and which channel belongs to which), ' +
+    'and how many searches were made today. It keeps no watch history.\n\n' +
     'WHERE THE PAGE COMES FROM\n' +
     'Poppy is a web page. Its files are handed out by GitHub Pages. Like every website, that host sees ' +
     'your phone\'s internet address when the page loads. Poppy sends it nothing else.\n\n' +
@@ -328,6 +385,7 @@
 
   function toChild() {
     gate = 'CHILD'; readingPrivacy = false; previewing = false; stopPinTimer();
+    shelfId = null; editing = null;   // Child Mode always starts on the start page
     lastStep = null; message = null;
     document.body.classList.remove('parent-side');
     route();
@@ -687,6 +745,13 @@
           function () { act(function () { library.setChannelMode(c.id, 'ALLOW_ALL'); }); });
       }, { on: c.mode === 'ALLOW_ALL', outline: c.mode !== 'ALLOW_ALL', tag: 'allow-all' }));
       row.appendChild(modes);
+      var where = el('div', 'buttons'); where.appendChild(el('span', 'sublabel', 'Start page button:'));
+      var mineShelf = S.shelfIdFor(shelfData, c.id);
+      shelfData.shelves.forEach(function (sh) {
+        var b = pill(sh.name, function () { saveShelves(S.assign(shelfData, c.id, sh.id)); }, { on: sh.id === mineShelf, outline: sh.id !== mineShelf, tag: 'shelf' });
+        b.setAttribute('data-shelf', sh.id); where.appendChild(b);
+      });
+      row.appendChild(where);
       var more = el('div', 'buttons');
       more.appendChild(pill('Approve all ' + waiting.length + ' waiting', function () {
         ask('Approve ' + waiting.length + ' videos?', 'All videos of "' + c.title + '" that are waiting in Review are shown in Child Mode. There is no Undo for this.', 'Approve all', false, function () {
@@ -832,7 +897,69 @@
       else say(R.cleanWord(raw) ? 'That word is already blocked.' : 'A blocked word needs at least 2 letters.', true);
     });
   });
+  // ---- Settings > Start page: the parent's own buttons ----
+  var editing = null;   // null, or { id: null for a new button, icon, tint }
+  /** Saves the buttons. A failed save is reported and the old buttons stay. */
+  function saveShelves(next) {
+    if (!inParent()) return;
+    if (next !== shelfData) {
+      try { write(K_SHELVES, S.toJson(next)); shelfData = next; message = null; }
+      catch (e) { shelfData = readShelves(); say('Poppy could not save the buttons.', true); }
+    }
+    renderParent();
+  }
+  function openEditor(shelf) {
+    editing = shelf ? { id: shelf.id, icon: shelf.icon, tint: shelf.tint } : { id: null, icon: 'STAR', tint: 'PEACH' };
+    $('shelf-text').value = shelf ? shelf.name : '';
+    message = null; renderParent();
+    try { $('shelf-editor').scrollIntoView({ block: 'center' }); } catch (e) {}
+  }
+  $('shelf-add').addEventListener('click', function () { if (inParent()) openEditor(null); });
+  $('shelf-cancel').addEventListener('click', function () { editing = null; renderParent(); });
+  $('shelf-save').addEventListener('click', function () {
+    if (!inParent() || !editing) return;
+    var name = $('shelf-text').value;
+    if (S.cleanName(name) === null) { say('Give the button a name.', true); renderParent(); return; }
+    var e = editing; editing = null;
+    saveShelves(e.id === null ? S.add(shelfData, name, e.icon, e.tint) : S.edit(shelfData, e.id, name, e.icon, e.tint));
+  });
+  function renderShelves() {
+    var box = $('shelf-list'); box.textContent = '';
+    shelfData.shelves.forEach(function (sh) {
+      var row = el('div', 'row shelfrow'); row.setAttribute('data-shelf', sh.id);
+      var mini = el('span', 'mini tint-' + sh.tint); mini.appendChild(shelfPicture(sh.icon));
+      row.appendChild(mini); row.appendChild(el('div', 'rtitle', sh.name));
+      row.appendChild(pill('Change', function () { openEditor(sh); }, { tag: 'shelf-change' }));
+      if (sh.id !== S.HOME_ID) row.appendChild(pill('Remove', function () {
+        ask('Remove this button?', 'The button "' + sh.name + '" is removed. Its channels and their videos move to "' + shelfData.shelves.filter(function (x) { return x.id === S.HOME_ID; })[0].name + '". No video is removed.', 'Remove', true,
+          function () { if (editing && editing.id === sh.id) editing = null; saveShelves(S.remove(shelfData, sh.id)); });
+      }, { danger: true, tag: 'shelf-remove' }));
+      box.appendChild(row);
+    });
+    var full = shelfData.shelves.length >= S.MAX_SHELVES;
+    $('shelf-add').hidden = !!editing; $('shelf-add').disabled = full;
+    $('shelf-add').textContent = full ? 'Add a button (8 is the most)' : 'Add a button';
+    $('shelf-editor').hidden = !editing;
+    if (!editing) return;
+    $('shelf-editor-title').textContent = editing.id === null ? 'New button' : 'Change the button';
+    var icons = $('shelf-icons'); icons.textContent = '';
+    S.ICONS.forEach(function (ic) {
+      var b = el('button', 'pill pick' + (editing.icon === ic ? ' on' : '')); b.type = 'button'; b.setAttribute('data-icon', ic);
+      var pic = el('span', 'ic'); pic.appendChild(shelfPicture(ic)); b.appendChild(pic); b.appendChild(el('span', '', S.ICON_LABELS[ic]));
+      b.addEventListener('click', function () { if (editing) { editing.icon = ic; renderParent(); } });
+      icons.appendChild(b);
+    });
+    var tints = $('shelf-tints'); tints.textContent = '';
+    S.TINTS.forEach(function (t) {
+      var b = el('button', 'pill pick' + (editing.tint === t ? ' on' : '')); b.type = 'button'; b.setAttribute('data-tint', t);
+      b.appendChild(el('span', 'dot tint-' + t)); b.appendChild(el('span', '', S.TINT_LABELS[t]));
+      b.addEventListener('click', function () { if (editing) { editing.tint = t; renderParent(); } });
+      tints.appendChild(b);
+    });
+  }
+
   function renderSettings() {
+    renderShelves();
     var has = !!getKey();
     $('start-here').hidden = has;
     $('key-state').textContent = has ? 'A key is saved in this browser. To change it, paste the new one and tap "Save key".' : 'No key saved yet.';

@@ -113,6 +113,22 @@
     <input id="word-text" class="field" type="text" placeholder="A word to block" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="60" aria-label="A word to block">
     <div class="buttons"><button id="word-add" class="pill" type="button">Block this word</button></div>
     <div id="word-list"></div>
+    <h2 class="h2">Start page</h2>
+    <p class="hint">Child Mode opens on a page with these buttons. Mark each channel with a button in "Channels". The child sees a button only when it holds a video you allowed; everything you have not marked is on the button "Fun" (you can rename that one, but not remove it).</p>
+    <div id="shelf-list"></div>
+    <div id="shelf-editor" class="editor" hidden>
+      <strong id="shelf-editor-title"></strong>
+      <input id="shelf-text" class="field" type="text" placeholder="Name of the button" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="16" aria-label="Name of the button">
+      <span class="hint">Picture</span>
+      <div id="shelf-icons" class="buttons"></div>
+      <span class="hint">Colour</span>
+      <div id="shelf-tints" class="buttons"></div>
+      <div class="buttons">
+        <button id="shelf-save" class="pill" type="button">Save button</button>
+        <button id="shelf-cancel" class="pill outline" type="button">Cancel</button>
+      </div>
+    </div>
+    <div class="buttons"><button id="shelf-add" class="pill" type="button">Add a button</button></div>
     <h2 class="h2">This iPhone</h2>
     <p class="hint">Poppy cannot lock itself to the screen on an iPhone. After "Start child mode", triple-click the side button to start Guided Access (switch it on once in Settings &gt; Accessibility &gt; Guided Access).</p>
     <p class="hint">Parent Mode closes by itself when you leave Poppy or do not touch it for 2 minutes. There is no PIN recovery: a forgotten PIN means removing Poppy's website data in the iPhone's Settings and setting it up again. That also removes your list.</p>
@@ -156,14 +172,20 @@
 <!-- CHILD HOME. Only approved videos are ever put here (see app.js). No search, no links. -->
 <main id="home" class="screen" hidden>
   <header class="topbar">
-    <img class="bear" src="icon-180.png" alt="" draggable="false">
-    <div class="names">
+    <img id="brand-bear" class="bear" src="icon-180.png" alt="" draggable="false">
+    <div id="brand" class="names">
       <div class="poppy">Poppy</div>
+      <div class="from">Videos from YouTube</div>
+    </div>
+    <button id="shelf-back" class="shelf-back" type="button" aria-label="Back to the start page" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M14.5 5 7.5 12l7 7"/></svg></button>
+    <div id="shelf-head" class="names shelf-head" hidden>
+      <div class="shelf-line"><span id="shelf-icon" class="shelf-icon"></span><span id="shelf-name" class="poppy"></span></div>
       <div class="from">Videos from YouTube</div>
     </div>
     <button id="lock" class="lock" type="button" aria-label="Parent lock: hold for 2 seconds"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0v3H9zm3 7a1.6 1.6 0 0 1 .8 3v1.6h-1.6V17a1.6 1.6 0 0 1 .8-3z"/></svg></button>
   </header>
   <p id="lock-hint" class="lock-hint" hidden>For parents: hold the lock for 2 seconds.</p>
+  <div id="tiles" class="tiles" hidden></div>
   <div id="grid" class="grid"></div>
   <p id="empty" class="empty" hidden>No videos yet</p>
 </main>
@@ -186,6 +208,7 @@
 <noscript><p class="empty">Poppy needs JavaScript.</p></noscript>
 <script src="rules.js"></script>
 <script src="library.js"></script>
+<script src="shelves.js"></script>
 <script src="api.js"></script>
 <script src="app.js"></script>
 </body>

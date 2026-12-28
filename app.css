@@ -228,3 +228,43 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .menu { position: fixed; left: 0; top: 0; bottom: 0; width: 120px; flex-direction: column; justify-content: flex-start; border-top: 0; border-right: 1.5px solid var(--accent); padding-top: calc(12px + env(safe-area-inset-top)); }
   .menu button { flex: none; }
 }
+
+/* ================= step W4b: start page with the parent's own buttons ================= */
+.shelf-back { flex: none; width: 48px; height: 48px; margin-left: -8px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--fill); color: var(--on-fill); border: 1.5px solid var(--accent); }
+.shelf-back:active { transform: scale(.94); }
+.shelf-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.shelf-line .poppy { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-icon { flex: none; width: 28px; height: 28px; color: var(--accent); display: flex; align-items: center; justify-content: center; }
+.shelf-icon svg, .tile .pic svg, .mini svg { width: 100%; height: 100%; display: block; }
+.numbers { font-weight: 800; letter-spacing: -1px; line-height: 1; }
+.shelf-icon .numbers { font-size: 16px; }
+
+/* "Colour tiles": the tiles keep their own colours; the dark outline carries the shape on a light page. */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); padding: 4px var(--gap) calc(var(--gap) + 8px); }
+.tile { min-height: 150px; padding: 14px 8px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: #3B2118; border: 2.5px solid #3B2118; }
+.tile:active { transform: translateY(4px); }
+.tile .pic { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
+.tile .pic .numbers { font-size: 38px; }
+.tile .tname { font-size: 22px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.tint-YELLOW { background: #FFE08A; box-shadow: 0 7px 0 #E0B84A; }
+.tint-SKY { background: #BFE3F5; box-shadow: 0 7px 0 #8CC3DE; }
+.tint-MINT { background: #CDEFD3; box-shadow: 0 7px 0 #97CFA1; }
+.tint-LILAC { background: #E3D4F7; box-shadow: 0 7px 0 #B9A2DE; }
+.tint-PEACH { background: #FFD3B8; box-shadow: 0 7px 0 #E8A57E; }
+.tint-ROSE { background: #F9C9D8; box-shadow: 0 7px 0 #E091AB; }
+.tile:active { box-shadow: 0 3px 0 rgba(59, 33, 24, .35); }
+@media (min-width: 600px) { .tiles { grid-template-columns: 1fr 1fr 1fr; } .tile { min-height: 180px; } .shelf-icon { width: 30px; height: 30px; } }
+
+/* Parent Mode: the buttons' editor */
+.mini { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 2px solid #3B2118; color: #3B2118; display: flex; align-items: center; justify-content: center; padding: 7px; box-shadow: none; }
+.mini .numbers { font-size: 15px; }
+.shelfrow { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.shelfrow .rtitle { flex: 1; min-width: 90px; }
+.editor { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; border: 1.5px solid var(--accent); background: var(--card); }
+.pill.pick { background: transparent; color: var(--ink); border: 1.5px solid var(--accent); display: inline-flex; align-items: center; gap: 6px; }
+.pill.pick.on { background: var(--on-fill); color: var(--card); border-color: var(--on-fill); }
+.pill.pick .dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #3B2118; box-shadow: none; }
+.pill.pick .ic { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
+.pill.pick .ic svg { width: 100%; height: 100%; }
+.pill.pick .ic .numbers { font-size: 11px; }
+.row .sublabel { font-size: 14px; }
