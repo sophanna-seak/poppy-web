@@ -6,47 +6,41 @@
  * "In Parent Mode" is never saved: a reload, leaving the page or two
  * idle minutes always end in Child Mode.
  *
- * CORE RULE: a video is hidden unless a parent approved it.
- * In this step the approved list is three test videos, fixed here in the
- * code (as in step 1 of the Android app). Later steps replace it with the
- * list the parent manages behind the PIN.
+ * Step W4: the parent's saved list, the API key, Review, Channels, Add,
+ * blocked words, the daily check.
  *
- * Everything on this page asks findApproved(). If an id is not found
- * there, the answer is "not approved": it is not shown and not played.
+ * CORE RULE: a video is hidden unless a parent approved it.
+ * The list is in library.js, the rules in rules.js. Child Mode asks only
+ * findApproved() / approvedList(). If an id is not found there, the answer
+ * is "not approved": it is not shown and not played.
  */
 (function () {
   'use strict';
 
-  var APPROVED = Object.freeze([
-    Object.freeze({ id: 'WwGYDA8RYZc', title: 'Shaun the Sheep! Complete Full Episodes Compilation' }),
-    Object.freeze({ id: 'cT9ArcYYWGg', title: 'Larva Movie: Can They Escape?' }),
-    Object.freeze({ id: 'fYmW3bzifxY', title: 'Despicable Me: Funny Scenes with Minions' })
-  ]);
-
-  /** A YouTube video code is exactly 11 letters, digits, "-" or "_". */
-  function isVideoId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id); }
-
-  /** The video, but only if it is approved. Unknown, missing or broken = null. */
-  function findApproved(id) {
-    if (!isVideoId(id)) return null;
-    for (var i = 0; i < APPROVED.length; i++) {
-      var v = APPROVED[i];
-      if (v && v.id === id && isVideoId(v.id) && typeof v.title === 'string' && v.title.trim()) return v;
-    }
-    return null;
-  }
-
-  /** Everything the child may see, in a fixed order. */
-  function approvedList() {
-    var out = [], seen = {};
-    for (var i = 0; i < APPROVED.length; i++) {
-      var v = APPROVED[i] ? findApproved(APPROVED[i].id) : null;
-      if (v && !seen[v.id]) { seen[v.id] = true; out.push(v); }
-    }
-    return out;
-  }
+  var R = window.PoppyRules, L = window.PoppyLibrary, Y = window.PoppyApi;
 
   function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+  // ---- saving. Any failure is reported; nothing is guessed. ----
+  var K_AGREED = 'poppy_agreed', K_PIN = 'poppy_pin', K_LOCK = 'poppy_pin_lock';
+  var K_LIB = 'poppy_library', K_KEY = 'poppy_api_key', K_SEARCH = 'poppy_search_count', K_TRY = 'poppy_daily_try';
+  function readRaw(key) { return localStorage.getItem(key); }
+  function write(key, value) { localStorage.setItem(key, value); }
+  function storageWorks() {
+    try { write('poppy_probe', '1'); var ok = readRaw('poppy_probe') === '1'; localStorage.removeItem('poppy_probe'); return ok; }
+    catch (e) { return false; }
+  }
+  var canSave = storageWorks();
+  var canHash = !!(window.crypto && crypto.subtle && crypto.getRandomValues);
+
+  // ---- the parent's saved list. Child Mode asks ONLY findApproved / approvedList. ----
+  var library = new L.Library({ read: function () { return readRaw(K_LIB); }, write: function (t) { write(K_LIB, t); } }, Date.now);
+  var isVideoId = R.isVideoId;
+  /** The video, but only if the rules allow the child to see it. Anything else = null. */
+  function findApproved(id) { try { return library.findApproved(id); } catch (e) { return null; } }
+  /** Everything the child may see. Any error = nothing. */
+  function approvedList() { try { return library.approved(); } catch (e) { return []; } }
 
   // ---------------------------------------------------------------- cards
 
@@ -85,10 +79,11 @@
 
   // --------------------------------------------------------------- screens
 
-  var SCREENS = ['cannot', 'agree', 'privacy', 'pin', 'parent', 'home', 'player'];
+  var SCREENS = ['cannot', 'agree', 'privacy', 'pin', 'parent', 'preview', 'home', 'player'];
   /** Exactly one screen shows. Any screen but the player closes the player. */
   function show(id) {
-    if (id !== 'player') closePlayer();
+    if (id !== 'player' && id !== 'preview') closePlayer();
+    if (id !== 'parent') closeAsk();
     for (var i = 0; i < SCREENS.length; i++) $(SCREENS[i]).hidden = SCREENS[i] !== id;
     window.scrollTo(0, 0);
   }
@@ -107,11 +102,15 @@
 
   // ---------------------------------------------------------------- player
 
+  // One player at a time. It is used by Child Mode (approved videos only)
+  // and by "Watch" in Parent Mode. `allowed` is asked twice a second; when
+  // it says no, or on any doubt, the player is removed and `gone` runs.
   var player = null, timer = null, startTimer = null, VID = '', ready = false;
+  var stageEl = null, allowed = null, gone = null;
   var apiWanted = false, apiReady = false, pending = null;
   var frameLoads = 0, unknown = 0;
   var UNKNOWN_MAX = 4;          // about 2 seconds of "playing, but will not say what"
-  var READY_WAIT_MS = 30000;    // no answer from the player at all = go Home
+  var READY_WAIT_MS = 30000;    // no answer from the player at all = leave
 
   /** Removes the player completely. */
   function closePlayer() {
@@ -121,15 +120,18 @@
     try { if (player && player.stopVideo) player.stopVideo(); } catch (e) {}
     try { if (player && player.destroy) player.destroy(); } catch (e) {}
     player = null; ready = false; VID = '';
-    $('stage').textContent = '';
+    if (stageEl) stageEl.textContent = '';
+    stageEl = null; allowed = null; gone = null;
   }
+  /** Any doubt: remove the player and go where its owner said. */
+  function leave() { var g = gone; closePlayer(); if (g) g(); }
 
   function loadApi() {
     if (apiWanted) return;
     apiWanted = true;
     var s = document.createElement('script');
     s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = function () { apiWanted = false; showHome(); };   // no internet: nothing can play
+    s.onerror = function () { apiWanted = false; leave(); };   // no internet: nothing can play
     document.head.appendChild(s);
   }
   window.onYouTubeIframeAPIReady = function () {
@@ -140,33 +142,27 @@
   // Which video is showing? Asked in two ways, as in the Android app.
   function currentId() { try { var d = player.getVideoData(); return (d && d.video_id) || ''; } catch (e) { return ''; } }
   function urlId() { try { var m = /[?&]v=([A-Za-z0-9_-]{11})/.exec(player.getVideoUrl() || ''); return m ? m[1] : ''; } catch (e) { return ''; } }
+  function isPlaying() { try { return !!(player && ready && player.getPlayerState() === 1); } catch (e) { return false; } }
 
-  /** Runs twice a second and on every change of the player. Any doubt = Home. */
+  /** Runs twice a second and on every change of the player. Any doubt = leave. */
   function check() {
     if (!player || !ready) return;
-    if (!findApproved(VID)) { showHome(); return; }
+    if (!allowed || !allowed(VID)) { leave(); return; }
     var a = currentId(), b = urlId();
-    if ((a && a !== VID) || (b && b !== VID)) { showHome(); return; }        // wrong video
+    if ((a && a !== VID) || (b && b !== VID)) { leave(); return; }           // wrong video
     var s = -1; try { s = player.getPlayerState(); } catch (e) {}
     if (!(a || b) && (s === 1 || s === 3)) {
       unknown++;
-      if (unknown >= UNKNOWN_MAX) { showHome(); return; }                     // plays, but will not say what
+      if (unknown >= UNKNOWN_MAX) { leave(); return; }                        // plays, but will not say what
     } else unknown = 0;
-    if (s === 0) showHome();                                                  // the video ended
+    if (s === 0) leave();                                                     // the video ended
   }
 
-  function play(id) {
-    var video = findApproved(id);
-    if (!video) { showHome(); return; }       // not approved = never played
-    if (gate !== 'CHILD' || !mayUseChildMode()) { route(); return; }
-
+  /** Puts YouTube's player for this video into the stage. */
+  function mount(stage, id, allowedFn, goneFn) {
     closePlayer();
-    VID = video.id; frameLoads = 0; unknown = 0;
-
-    $('title').textContent = video.title;
-    var others = approvedList().filter(function (v) { return v.id !== video.id; });
-    fill($('more'), others, true);
-    show('player');
+    if (!isVideoId(id) || !allowedFn(id)) { goneFn(); return; }
+    stageEl = stage; VID = id; allowed = allowedFn; gone = goneFn; frameLoads = 0; unknown = 0;
 
     // We write the frame ourselves (YouTube's documentation allows this), so
     // that it is shut in from its very first moment:
@@ -178,35 +174,46 @@
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
     f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
     f.setAttribute('allow', 'autoplay; encrypted-media');
-    f.src = 'https://www.youtube.com/embed/' + video.id +
+    f.src = 'https://www.youtube.com/embed/' + id +
       '?enablejsapi=1&playsinline=1&rel=0&disablekb=1&iv_load_policy=3&fs=0' +
       '&origin=' + encodeURIComponent(location.origin);
     // The frame loads once. A second load = a tap sent it to another page.
     f.addEventListener('load', function () {
       frameLoads++;
-      if (frameLoads > 1) showHome();
+      if (frameLoads > 1 && VID === id) leave();
     });
-    $('stage').appendChild(f);
+    stage.appendChild(f);
 
-    var mine = video.id;
     var attach = function () {
-      if (VID !== mine || !document.getElementById('yt')) return;
+      if (VID !== id || !document.getElementById('yt')) return;
       player = new YT.Player('yt', {
         events: {
           onReady: function (e) {
-            if (VID !== mine) return;
+            if (VID !== id) return;
             ready = true;
             if (startTimer) { clearTimeout(startTimer); startTimer = null; }
             if (!document.hidden) { try { e.target.playVideo(); } catch (x) {} }
           },
           onStateChange: function () { check(); },
-          onError: function () { if (VID === mine) showHome(); }   // the video cannot be shown: back Home
+          onError: function () { if (VID === id) leave(); }   // the video cannot be shown
         }
       });
       timer = setInterval(check, 500);
     };
-    startTimer = setTimeout(function () { if (VID === mine && !ready) showHome(); }, READY_WAIT_MS);
+    startTimer = setTimeout(function () { if (VID === id && !ready) leave(); }, READY_WAIT_MS);
     if (apiReady) attach(); else { pending = attach; loadApi(); }
+  }
+
+  /** Child Mode: plays only an approved video, and only while it stays approved. */
+  function play(id) {
+    var video = findApproved(id);
+    if (!video) { showHome(); return; }       // not approved = never played
+    if (gate !== 'CHILD' || !mayUseChildMode()) { route(); return; }
+    $('title').textContent = video.title;
+    $('channel').textContent = video.channelTitle || '';
+    fill($('more'), approvedList().filter(function (v) { return v.id !== video.id; }), true);
+    show('player');
+    mount($('stage'), video.id, function (v) { return gate === 'CHILD' && !!findApproved(v); }, showHome);
   }
 
   $('back').addEventListener('click', showHome);
@@ -225,41 +232,34 @@
   // Step W3: saved things, agreement, PIN, Parent Mode gate
   // ======================================================================
 
-  var R = window.PoppyRules;
-  var PRIVACY_VERSION = 1;   // raise when PRIVACY_TEXT changes what Poppy stores or does
+  var PRIVACY_VERSION = 2;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
-    'Poppy uses YouTube API Services to play videos.\n\n' +
+    'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
     'By using Poppy you agree to be bound by the YouTube Terms of Service:\nhttps://www.youtube.com/t/terms\n\n' +
     'Google Privacy Policy:\nhttps://policies.google.com/privacy\n\n' +
     'WHAT POPPY KEEPS, AND WHERE\n' +
     'Everything Poppy saves stays in this browser on this phone. Poppy has no accounts, no tracking, ' +
-    'no analytics and no adverts of its own. In this version Poppy keeps only: that you agreed to this ' +
-    'text, your PIN (only as a scrambled check value) and the count of wrong PIN tries. It keeps no watch ' +
-    'history.\n\n' +
+    'no analytics and no adverts of its own, and it sends your list to no one. In this browser Poppy ' +
+    'keeps: that you agreed to this text, your PIN (only as a scrambled check value), the count of wrong ' +
+    'PIN tries, your YouTube API key, the videos and channels you saved with their names from YouTube, ' +
+    'your blocked words, and how many searches were made today. It keeps no watch history.\n\n' +
     'WHERE THE PAGE COMES FROM\n' +
     'Poppy is a web page. Its files are handed out by GitHub Pages. Like every website, that host sees ' +
     'your phone\'s internet address when the page loads. Poppy sends it nothing else.\n\n' +
     'WHAT YOUTUBE DOES\n' +
-    'Videos are played by YouTube\'s own player inside Poppy, and the video pictures come from YouTube. ' +
+    'Videos are played by YouTube\'s own player inside Poppy, and the pictures come from YouTube. ' +
     'The player is run by YouTube, not by Poppy: it may show advertisements, and it may store and read ' +
     'information on this phone (for example cookies) and send information to YouTube and Google, as ' +
-    'described in Google\'s Privacy Policy. Poppy does not block or change this.\n\n' +
-    'DELETING\n' +
-    'To delete everything Poppy has stored, remove this website\'s data in the phone\'s settings ' +
-    '(iPhone: Settings > Safari > Advanced > Website Data), and remove the Poppy icon. This does not ' +
-    'delete anything that YouTube or Google have stored; for that, use YouTube or your Google Account.\n\n' +
+    'described in Google\'s Privacy Policy. Poppy does not block or change this. When Poppy asks YouTube ' +
+    'for videos and channels, it sends your API key, this website\'s name, what you searched for and the ' +
+    'links you opened.\n\n' +
+    'KEEPING IT FRESH, AND DELETING\n' +
+    'Saved names from YouTube are refreshed at least every 30 days; what cannot be refreshed is hidden. ' +
+    'You can remove any channel or word, and hide or block any video, in Parent Mode. To delete everything ' +
+    'Poppy has stored, remove this website\'s data in the phone\'s settings (iPhone: Settings > Safari > ' +
+    'Advanced > Website Data), and remove the Poppy icon. This does not delete anything that YouTube or ' +
+    'Google have stored; for that, use YouTube or your Google Account.\n\n' +
     'Poppy is a private family app. It is made for a parent to set up and for a child to watch.';
-
-  // ---- saving. Any failure is reported; nothing is guessed. ----
-  var K_AGREED = 'poppy_agreed', K_PIN = 'poppy_pin', K_LOCK = 'poppy_pin_lock';
-  function readRaw(key) { return localStorage.getItem(key); }
-  function write(key, value) { localStorage.setItem(key, value); }
-  function storageWorks() {
-    try { write('poppy_probe', '1'); var ok = readRaw('poppy_probe') === '1'; localStorage.removeItem('poppy_probe'); return ok; }
-    catch (e) { return false; }
-  }
-  var canSave = storageWorks();
-  var canHash = !!(window.crypto && crypto.subtle && crypto.getRandomValues);
 
   function hasAgreed() { try { return parseInt(readRaw(K_AGREED) || '0', 10) >= PRIVACY_VERSION; } catch (e) { return false; } }
 
@@ -321,13 +321,14 @@
     }
     if (!hasAgreed()) { gate = 'CHILD'; show('agree'); return; }
     if (!hasPin()) { gate = 'CHILD'; startCreatePin(); return; }
-    if (gate === 'PARENT') { show('parent'); return; }
+    if (gate === 'PARENT') { if (previewing) show('preview'); else { show('parent'); renderParent(); } return; }
     if (gate === 'PIN') { if (readingPrivacy) show('privacy'); else show('pin'); return; }
     showHome();
   }
 
   function toChild() {
-    gate = 'CHILD'; readingPrivacy = false; stopPinTimer();
+    gate = 'CHILD'; readingPrivacy = false; previewing = false; stopPinTimer();
+    lastStep = null; message = null;
     document.body.classList.remove('parent-side');
     route();
   }
@@ -337,6 +338,8 @@
   for (var t = 0; t < texts.length; t++) texts[t].textContent = PRIVACY_TEXT;
   $('agree-yes').addEventListener('click', function () {
     try { write(K_AGREED, String(PRIVACY_VERSION)); } catch (e) { canSave = false; }
+    // Ask the browser not to throw Poppy's saved list away by itself. It may say no.
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
     route();
   });
   $('privacy-back').addEventListener('click', function () { readingPrivacy = false; route(); });
@@ -409,7 +412,7 @@
         busy = true; drawPin();
         savePin(pin).then(function () {
           busy = false; firstPin = null; entered = '';
-          gate = 'PARENT'; touched(); route();           // first start: straight into Parent Mode
+          gate = 'PARENT'; openParentTab(); touched(); route();   // first start: straight into Parent Mode
         }, function () {
           busy = false; firstPin = null; entered = '';
           noteText = 'The PIN could not be saved. Try again.'; noteBad = true; drawPin();
@@ -428,7 +431,7 @@
       if (gate !== 'PIN') return;                        // the screen was left meanwhile: nothing opens
       if (ok) {
         try { writeLock({ fails: 0, setAt: 0, until: 0 }); } catch (e) {}
-        stopPinTimer(); gate = 'PARENT'; touched(); route();
+        stopPinTimer(); gate = 'PARENT'; openParentTab(); touched(); route();
         return;
       }
       var left = R.triesLeft(counted);
@@ -465,12 +468,425 @@
   var IDLE_MS = 2 * 60 * 1000, lastTouch = Date.now();
   function touched() { lastTouch = Date.now(); }
   ['pointerdown', 'keydown', 'touchstart'].forEach(function (n) { document.addEventListener(n, touched, true); });
-  setInterval(function () { if (gate !== 'CHILD' && Date.now() - lastTouch >= IDLE_MS) toChild(); }, 1000);
+  // While a "Watch" preview is really playing, Parent Mode may stay open
+  // up to 10 minutes after the last touch (the parent is watching, not touching).
+  var WATCH_IDLE_MS = 10 * 60 * 1000;
+  setInterval(function () {
+    if (gate === 'CHILD') return;
+    var limit = (gate === 'PARENT' && previewing && isPlaying()) ? WATCH_IDLE_MS : IDLE_MS;
+    if (Date.now() - lastTouch >= limit) toChild();
+  }, 1000);
   function leftPage() { if (gate !== 'CHILD') toChild(); }
   document.addEventListener('visibilitychange', function () { if (document.hidden) leftPage(); });
   window.addEventListener('pagehide', leftPage);
   // A page brought back from the browser's memory starts in Child Mode again.
   window.addEventListener('pageshow', function (e) { if (e.persisted) toChild(); });
+
+  // ======================================================================
+  // Step W4: Parent Mode. Review, Channels, Add, Settings.
+  // Everything here runs only while gate === 'PARENT'.
+  // ======================================================================
+
+  function getKey() {
+    try { var k = readRaw(K_KEY); return (typeof k === 'string' && /^[A-Za-z0-9_-]{20,120}$/.test(k)) ? k : null; }
+    catch (e) { return null; }
+  }
+  var api = new Y.YouTubeApi(getKey);
+
+  var tab = 'review', busy2 = false, message = null, messageBad = false, lastStep = null, previewing = false;
+  var shownChannel = null, results = [], morePlaylist = null, moreToken = null;
+
+  function say(text, bad) { message = text; messageBad = !!bad; }
+  function inParent() { return gate === 'PARENT'; }
+
+  /** A change to the list. A failed save is reported, never hidden. */
+  function act(fn) {
+    if (!inParent()) return;
+    try { message = null; fn(); } catch (e) { say(e && e.message ? e.message : 'Something went wrong.', true); }
+    renderParent();
+  }
+  /** A request to YouTube. One at a time. */
+  function work(fn) {
+    if (!inParent() || busy2) return Promise.resolve();
+    busy2 = true; message = null; renderParent();
+    return Promise.resolve().then(fn).catch(function (e) {
+      say(e && e.message ? e.message : 'Something went wrong.', true);
+    }).then(function () { busy2 = false; if (inParent()) renderParent(); });
+  }
+
+  // ---- small builders ----
+  function pill(label, onClick, opts) {
+    opts = opts || {};
+    var b = el('button', 'pill' + (opts.outline ? ' outline' : '') + (opts.danger ? ' danger' : '') + (opts.on ? ' on' : ''), label);
+    b.type = 'button';
+    if (opts.disabled || !onClick) b.disabled = true; else b.addEventListener('click', onClick);
+    if (opts.tag) b.setAttribute('data-act', opts.tag);
+    return b;
+  }
+  function smallPicture(id) {
+    var img = el('img', 'thumb'); img.alt = ''; img.draggable = false; img.loading = 'lazy'; img.decoding = 'async';
+    if (isVideoId(id)) img.src = 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg';
+    return img;
+  }
+  /** A channel picture address is used only if it is one of YouTube's picture hosts. */
+  function facePicture(url) {
+    var img = el('img', 'face'); img.alt = ''; img.draggable = false; img.loading = 'lazy'; img.decoding = 'async';
+    if (typeof url === 'string' && /^https:\/\/(yt3\.ggpht\.com|yt3\.googleusercontent\.com)\//.test(url)) img.src = url;
+    return img;
+  }
+  /** One video in Parent Mode. Names are shown as YouTube gave them (textContent, never as HTML). */
+  function videoRow(id, title, channelTitle, note, buttons) {
+    var row = el('div', 'row'); row.setAttribute('data-video', id);
+    var top = el('div', 'top'), words = el('div', 'words');
+    words.appendChild(el('div', 'rtitle', title || id));
+    if (channelTitle) words.appendChild(el('div', 'rsub', channelTitle));
+    if (note) words.appendChild(el('div', 'rnote', note));
+    top.appendChild(smallPicture(id)); top.appendChild(words); row.appendChild(top);
+    var bs = el('div', 'buttons');
+    if (isVideoId(id)) bs.appendChild(pill('Watch', function () { watch(id, title || id); }, { outline: true, tag: 'watch' }));
+    buttons.forEach(function (b) { bs.appendChild(b); });
+    row.appendChild(bs);
+    return row;
+  }
+  function section(box, title) { box.appendChild(el('h2', 'h2', title)); }
+
+  // ---- "Watch": the parent looks at a video. It need NOT be approved, so
+  // this must only ever run in Parent Mode. Same player, same guards.
+  function watch(id, title) {
+    if (!inParent() || !isVideoId(id)) return;
+    previewing = true;
+    $('preview-title').textContent = title;
+    show('preview');
+    mount($('preview-stage'), id, function () { return gate === 'PARENT' && previewing; }, endWatch);
+  }
+  function endWatch() { previewing = false; closePlayer(); if (inParent()) { show('parent'); renderParent(); } else route(); }
+  $('preview-back').addEventListener('click', endWatch);
+
+  // ---- question box ----
+  var askYes = null;
+  function closeAsk() { askYes = null; $('ask').hidden = true; }
+  function ask(title, text, yesLabel, danger, onYes) {
+    if (!inParent()) return;
+    $('ask-title').textContent = title; $('ask-text').textContent = text;
+    $('ask-yes').textContent = yesLabel; $('ask-yes').className = danger ? 'pill danger' : 'pill light';
+    askYes = onYes; $('ask').hidden = false;
+  }
+  $('ask-no').addEventListener('click', closeAsk);
+  $('ask-yes').addEventListener('click', function () { var f = askYes; closeAsk(); if (f && inParent()) f(); });
+
+  // ---- Review ----
+  function step(s) { lastStep = s; }
+  function renderReview() {
+    var box = $('review-list'); box.textContent = '';
+    var groups = { WAITING: [], SHOWN: [], HIDDEN: [], BLOCKED: [], CANNOT: [] };
+    library.videos.forEach(function (v) {
+      var d = library.decide(v);
+      if (d === 'WAITING') groups.WAITING.push(v);
+      else if (R.isVisible(d)) groups.SHOWN.push([v, d]);
+      else if (d === 'HIDDEN') groups.HIDDEN.push(v);
+      else if (d === 'CANNOT_CHECK') groups.CANNOT.push(v);
+      else groups.BLOCKED.push([v, d]);
+    });
+    var saved = {}; library.videos.forEach(function (v) { saved[v.id] = true; });
+    var onlyBlocked = library.blockedIds.filter(function (id) { return !saved[id]; });
+    var B = function (label, fn, o) { return pill(label, fn, o); };
+
+    section(box, 'To review (' + groups.WAITING.length + ')');
+    if (!groups.WAITING.length) box.appendChild(el('p', 'hint', 'Nothing is waiting.'));
+    groups.WAITING.forEach(function (v) {
+      box.appendChild(videoRow(v.id, v.title, v.channelTitle, null, [
+        B('Approve', function () { act(function () { step(library.approveSaved(v.id)); }); }, { tag: 'approve' }),
+        B('Hide', function () { act(function () { step(library.hide(v.id)); }); }, { outline: true, tag: 'hide' }),
+        B('Block', function () { act(function () { step(library.block(v.id)); }); }, { danger: true, tag: 'block' })]));
+    });
+    section(box, 'Showing in Child Mode (' + groups.SHOWN.length + ')');
+    if (!groups.SHOWN.length) box.appendChild(el('p', 'hint', 'No video is shown to the child yet.'));
+    groups.SHOWN.forEach(function (p) {
+      var v = p[0];
+      box.appendChild(videoRow(v.id, v.title, v.channelTitle + (p[1] === 'SHOWN_BY_CHANNEL' ? ' \u00B7 shown because its channel is "Allow all"' : ''), null, [
+        B('Hide', function () { act(function () { step(library.hide(v.id)); }); }, { outline: true, tag: 'hide' }),
+        B('Block', function () { act(function () { step(library.block(v.id)); }); }, { danger: true, tag: 'block' })]));
+    });
+    if (groups.HIDDEN.length) section(box, 'Hidden (' + groups.HIDDEN.length + ')');
+    groups.HIDDEN.forEach(function (v) {
+      box.appendChild(videoRow(v.id, v.title, v.channelTitle, null, [
+        B('Approve', function () { act(function () { step(library.approveSaved(v.id)); }); }, { tag: 'approve' }),
+        B('Block', function () { act(function () { step(library.block(v.id)); }); }, { danger: true, tag: 'block' })]));
+    });
+    if (groups.BLOCKED.length || onlyBlocked.length) section(box, 'Blocked (' + (groups.BLOCKED.length + onlyBlocked.length) + ')');
+    groups.BLOCKED.forEach(function (p) {
+      var v = p[0], byWord = p[1] === 'BLOCKED_WORD';
+      var word = byWord ? R.blockedWordIn(v.title, library.blockedWords) : null;
+      box.appendChild(videoRow(v.id, v.title, v.channelTitle, byWord ? 'Blocked by the word "' + word + '" (Settings)' : null,
+        byWord ? [] : [B('Unblock', function () { act(function () { step(library.unblock(v.id)); }); }, { tag: 'unblock' })]));
+    });
+    onlyBlocked.forEach(function (id) {
+      box.appendChild(videoRow(id, id, '', null, [B('Unblock', function () { act(function () { step(library.unblock(id)); }); }, { tag: 'unblock' })]));
+    });
+    if (groups.CANNOT.length) {
+      section(box, 'Cannot be checked (' + groups.CANNOT.length + ')');
+      box.appendChild(el('p', 'hint', 'Poppy could not confirm these with YouTube in the last 30 days, so they are hidden. Tap "Check now" in Channels.'));
+    }
+    groups.CANNOT.forEach(function (v) {
+      box.appendChild(videoRow(v.id, v.title, v.channelTitle, 'Hidden until YouTube can be asked again', [
+        B('Block', function () { act(function () { step(library.block(v.id)); }); }, { danger: true, tag: 'block' })]));
+    });
+  }
+
+  // ---- Channels ----
+  function lookUpKids() {
+    var ids = library.kidsUnknownIds();
+    if (!ids.length || !getKey()) return Promise.resolve();
+    return api.videos(ids).then(function (found) { library.applyVideoRefresh(ids, found); }).catch(function () { /* try again next time */ });
+  }
+  function refreshOld() {
+    var limit = Date.now() - R.REFRESH_AFTER_MS;
+    var oldV = library.videos.filter(function (v) { return v.refreshedAt < limit; }).map(function (v) { return v.id; });
+    var oldC = library.channels.filter(function (c) { return c.refreshedAt < limit; }).map(function (c) { return c.id; });
+    return Promise.resolve()
+      .then(function () { return oldV.length ? api.videos(oldV).then(function (f) { library.applyVideoRefresh(oldV, f); }) : null; })
+      .then(function () { return oldC.length ? api.channelsById(oldC).then(function (f) { library.applyChannelRefresh(oldC, f); }) : null; })
+      .catch(function () { /* try again next time */ });
+  }
+  function fullCheck() {
+    return refreshOld().then(function () { return L.checkUploads(library, api.latestUploads); })
+      .then(function (result) { return lookUpKids().then(function () { return result; }); });
+  }
+  function checkNow() {
+    work(function () {
+      return fullCheck().then(function (r) {
+        var found = r.newVideos === 0 ? 'No new videos.' : r.newVideos === 1 ? '1 new video found.' : r.newVideos + ' new videos found.';
+        if (r.complete) say('All channels checked. ' + found);
+        else say(found + ' Could not check: ' + r.channelsFailed.join(', ') + '. Their new videos stay hidden until a check works.', true);
+      });
+    });
+  }
+  $('check-now').addEventListener('click', checkNow);
+
+  function renderChannels() {
+    $('channels-title').textContent = 'Channels (' + library.channels.length + ')';
+    $('check-now').disabled = busy2 || !getKey() || !library.channels.length;
+    $('last-check').textContent = library.lastCheckAt > 0
+      ? 'Last full check: ' + new Date(library.lastCheckAt).toLocaleString() + '. Poppy also checks once a day while it is open.'
+      : 'No full check yet. Poppy checks once a day while it is open.';
+    var box = $('channel-list'); box.textContent = '';
+    if (!library.channels.length) box.appendChild(el('p', 'hint', 'No channels yet. Add one in "Add".'));
+    library.channels.forEach(function (c) {
+      var mine = library.videos.filter(function (v) { return v.channelId === c.id; });
+      var waiting = mine.filter(function (v) { return library.decide(v) === 'WAITING'; });
+      var row = el('div', 'row'); row.setAttribute('data-channel', c.id);
+      var top = el('div', 'top'), words = el('div', 'words');
+      words.appendChild(el('div', 'rtitle', c.title));
+      words.appendChild(el('div', 'rsub', mine.length + (mine.length === 1 ? ' video saved, ' : ' videos saved, ') + waiting.length + ' waiting in Review'));
+      top.appendChild(facePicture(c.thumbUrl)); top.appendChild(words); row.appendChild(top);
+      var modes = el('div', 'buttons');
+      modes.appendChild(pill('I review each', function () { act(function () { library.setChannelMode(c.id, 'REVIEW_EACH'); }); }, { on: c.mode === 'REVIEW_EACH', outline: c.mode !== 'REVIEW_EACH', tag: 'review-each' }));
+      modes.appendChild(pill('Allow all', function () {
+        if (c.mode === 'ALLOW_ALL') return;
+        ask('Allow all videos of this channel?', 'Every video of "' + c.title + '" that is waiting, and every new one, is shown in Child Mode without you looking at it first. Hidden and blocked videos stay hidden.', 'Allow all', false,
+          function () { act(function () { library.setChannelMode(c.id, 'ALLOW_ALL'); }); });
+      }, { on: c.mode === 'ALLOW_ALL', outline: c.mode !== 'ALLOW_ALL', tag: 'allow-all' }));
+      row.appendChild(modes);
+      var more = el('div', 'buttons');
+      more.appendChild(pill('Approve all ' + waiting.length + ' waiting', function () {
+        ask('Approve ' + waiting.length + ' videos?', 'All videos of "' + c.title + '" that are waiting in Review are shown in Child Mode. There is no Undo for this.', 'Approve all', false, function () {
+          act(function () {
+            library.videos.filter(function (v) { return v.channelId === c.id && library.decide(v) === 'WAITING'; }).forEach(function (v) { library.approveSaved(v.id); });
+            lastStep = null;
+          });
+        });
+      }, { disabled: !waiting.length, tag: 'approve-all' }));
+      more.appendChild(pill('Remove channel', function () {
+        ask('Remove this channel?', '"' + c.title + '" and its videos are removed from Poppy, except the videos you approved one by one.', 'Remove', true,
+          function () { act(function () { library.removeChannel(c.id); lastStep = null; }); });
+      }, { danger: true, tag: 'remove-channel' }));
+      row.appendChild(more);
+      box.appendChild(row);
+    });
+  }
+
+  // ---- Add ----
+  function searchesToday() {
+    try { var c = JSON.parse(readRaw(K_SEARCH) || 'null'); return (c && c.day === R.pacificDay(Date.now()) && Number.isInteger(c.count) && c.count >= 0) ? c.count : 0; }
+    catch (e) { return 0; }
+  }
+  function countSearch() { write(K_SEARCH, JSON.stringify({ day: R.pacificDay(Date.now()), count: searchesToday() + 1 })); }
+  function clearResults() { shownChannel = null; results = []; morePlaylist = null; moreToken = null; }
+  function showPage(playlistId, page) { results = results.concat(page.videos); morePlaylist = playlistId; moreToken = page.nextPageToken; }
+  function showChannel(channel) {
+    if (!channel) { say('YouTube could not find that channel.', true); return null; }
+    shownChannel = channel;
+    // The channel's videos come from its uploads playlist (playlistItems.list), never from search.
+    return api.playlistItems(channel.uploadsId).then(function (p) { showPage(channel.uploadsId, p); });
+  }
+  /** The parent pasted a link and pressed "Open link". No search.list is used here. */
+  function openLink() {
+    var link = R.parsePastedLink($('add-text').value);
+    work(function () {
+      clearResults();
+      if (link === null) { say('That is not a YouTube link.', true); return null; }
+      if (link.kind === 'unsupported') { say('Poppy cannot use this kind of link. Paste a video link, a playlist link, or a channel link with @name. Or use Search.', true); return null; }
+      if (link.kind === 'video') return api.videos([link.value]).then(function (v) { results = v; if (!v.length) say('YouTube could not find that video.', true); });
+      if (link.kind === 'playlist') return api.playlistItems(link.value).then(function (p) { showPage(link.value, p); if (!results.length) say('That playlist has no videos Poppy can use.', true); });
+      if (link.kind === 'channelId') return api.channelsById([link.value]).then(function (l) { return showChannel(l[0] || null); });
+      if (link.kind === 'handle') return api.channelByHandle(link.value).then(showChannel);
+      return api.channelByUsername(link.value).then(showChannel);
+    });
+  }
+  /** Runs ONLY when the parent presses the Search button. */
+  function search() {
+    var words = $('add-text').value.trim();
+    if (!words) return;
+    work(function () {
+      clearResults();
+      countSearch();
+      return api.search(words).then(function (v) { results = v; if (!v.length) say('No videos found.'); });
+    });
+  }
+  function loadMore() {
+    if (!morePlaylist || !moreToken) return;
+    var pl = morePlaylist, tk = moreToken;
+    work(function () { return api.playlistItems(pl, tk).then(function (p) { showPage(pl, p); }); });
+  }
+  /** "Add video" = approved at once. Then its "Made for Kids" mark is looked up (search does not give it). */
+  function addVideo(info) { act(function () { library.approve(info); }); lookUpKids().then(function () { if (inParent()) renderParent(); }); }
+  /** Saves the channel as "I review each" and puts its latest uploads in Review. */
+  function addChannel(channelId) {
+    work(function () {
+      var known = (shownChannel && shownChannel.id === channelId) ? Promise.resolve(shownChannel) : api.channelsById([channelId]).then(function (l) { return l[0] || null; });
+      return known.then(function (info) {
+        if (!info) throw new Y.ApiProblem('YouTube could not find that channel.');
+        library.addChannel(info);
+        return api.playlistItems(info.uploadsId).then(function (p) {
+          var added = library.addPending(p.videos.filter(function (v) { return v.channelId === info.id; }));
+          return lookUpKids().then(function () { say('Channel added as "I review each". ' + added + ' of its videos are waiting in Review.'); });
+        });
+      });
+    });
+  }
+  $('add-search').addEventListener('click', search);
+  $('add-open').addEventListener('click', openLink);
+  $('add-more').addEventListener('click', loadMore);
+  $('add-text').addEventListener('input', function () { renderAddButtons(); });
+  // Enter opens a link, but never searches by itself (searches are limited to 100 a day).
+  $('add-text').addEventListener('keydown', function (e) { if (e.key === 'Enter' && R.parsePastedLink($('add-text').value) !== null && getKey() && !busy2) openLink(); });
+
+  function renderAddButtons() {
+    var ready = !!getKey() && !busy2, text = $('add-text').value;
+    $('add-search').disabled = !ready || !text.trim();
+    $('add-open').disabled = !ready || R.parsePastedLink(text) === null;
+    $('add-text').disabled = !getKey();
+  }
+  function renderAdd() {
+    $('add-nokey').hidden = !!getKey();
+    renderAddButtons();
+    $('search-count').textContent = 'Searches used today: ' + searchesToday() + ' of ' + R.DAILY_SEARCHES + ' (YouTube\'s daily allowance).';
+    var cbox = $('add-channel'); cbox.textContent = '';
+    if (shownChannel) {
+      var c = shownChannel, row = el('div', 'row'); row.setAttribute('data-found-channel', c.id);
+      var top = el('div', 'top'), words = el('div', 'words');
+      words.appendChild(el('div', 'rtitle', c.title)); words.appendChild(el('div', 'rsub', 'Channel'));
+      top.appendChild(facePicture(c.thumbUrl)); top.appendChild(words); row.appendChild(top);
+      var bs = el('div', 'buttons');
+      bs.appendChild(library.hasChannel(c.id) ? pill('Channel added \u2713', null, { disabled: true }) : pill('Add channel', function () { addChannel(c.id); }, { disabled: busy2, tag: 'add-channel' }));
+      row.appendChild(bs); cbox.appendChild(row);
+    }
+    var box = $('add-results'); box.textContent = '';
+    results.forEach(function (info) {
+      var bs = [];
+      if (library.isBlocked(info.id, info.title)) bs.push(pill('Blocked', null, { disabled: true }));
+      else if (library.statusOf(info.id) === 'APPROVED') bs.push(pill('Video added \u2713', null, { disabled: true }));
+      else bs.push(pill('Add video', function () { addVideo(info); }, { tag: 'add-video' }));
+      if (info.channelId) {
+        if (library.hasChannel(info.channelId)) bs.push(pill('Channel added \u2713', null, { disabled: true, outline: true }));
+        else bs.push(pill('Add channel', function () { addChannel(info.channelId); }, { outline: true, disabled: busy2, tag: 'add-channel' }));
+      }
+      box.appendChild(videoRow(info.id, info.title, info.channelTitle, null, bs));
+    });
+    $('add-more').hidden = !moreToken; $('add-more').disabled = busy2;
+  }
+
+  // ---- Settings ----
+  $('key-site').textContent = location.origin + '/*';
+  $('key-save').addEventListener('click', function () {
+    var k = $('key-text').value.trim();
+    if (!/^[A-Za-z0-9_-]{20,120}$/.test(k)) { say('That does not look like an API key. Copy the whole key (it starts with AIza).', true); renderParent(); return; }
+    // The key is tested with one request and saved only if YouTube accepts it.
+    work(function () {
+      return api.testKey(k).then(function () {
+        write(K_KEY, k); $('key-text').value = '';
+        say('Key works. It is saved in this browser on this phone.');
+      });
+    });
+  });
+  $('key-remove').addEventListener('click', function () {
+    ask('Remove the API key?', 'Poppy can then no longer search, add videos or check channels until you enter a key again. Your saved list stays.', 'Remove key', true, function () {
+      try { localStorage.removeItem(K_KEY); say('Key removed.'); } catch (e) { say('Poppy could not remove the key.', true); }
+      clearResults(); renderParent();
+    });
+  });
+  $('word-add').addEventListener('click', function () {
+    var raw = $('word-text').value;
+    act(function () {
+      if (library.addBlockedWord(raw)) $('word-text').value = '';
+      else say(R.cleanWord(raw) ? 'That word is already blocked.' : 'A blocked word needs at least 2 letters.', true);
+    });
+  });
+  function renderSettings() {
+    var has = !!getKey();
+    $('start-here').hidden = has;
+    $('key-state').textContent = has ? 'A key is saved in this browser. To change it, paste the new one and tap "Save key".' : 'No key saved yet.';
+    $('key-save').disabled = busy2; $('key-remove').hidden = !has; $('key-remove').disabled = busy2;
+    var box = $('word-list'); box.textContent = '';
+    library.blockedWords.forEach(function (w) {
+      var row = el('div', 'row wordrow'); row.setAttribute('data-word', w);
+      row.appendChild(el('div', 'rtitle', w));
+      row.appendChild(pill('Remove', function () { act(function () { library.removeBlockedWord(w); }); }, { outline: true, tag: 'remove-word' }));
+      box.appendChild(row);
+    });
+  }
+
+  // ---- the whole Parent Mode screen ----
+  var TABS = ['review', 'channels', 'add', 'settings'];
+  var menuButtons = $('menu').querySelectorAll('button');
+  for (var mb = 0; mb < menuButtons.length; mb++) (function (b) {
+    b.addEventListener('click', function () { if (!inParent()) return; tab = b.getAttribute('data-tab'); message = null; renderParent(); window.scrollTo(0, 0); });
+  })(menuButtons[mb]);
+  $('undo-btn').addEventListener('click', function () { var s = lastStep; lastStep = null; if (s) act(function () { library.undo(s); }); });
+
+  function renderParent() {
+    if (!inParent() || $('parent').hidden) return;
+    if (TABS.indexOf(tab) < 0) tab = 'review';
+    TABS.forEach(function (t) { $('tab-' + t).hidden = t !== tab; });
+    for (var i = 0; i < menuButtons.length; i++) menuButtons[i].className = menuButtons[i].getAttribute('data-tab') === tab ? 'on' : '';
+    var m = $('pmsg');
+    m.hidden = !message && !busy2; m.textContent = busy2 ? 'Asking YouTube\u2026' : (message || ''); m.className = (messageBad && !busy2) ? 'pmsg bad' : 'pmsg';
+    try {
+      if (tab === 'review') renderReview(); else if (tab === 'channels') renderChannels(); else if (tab === 'add') renderAdd(); else renderSettings();
+    } catch (e) { m.hidden = false; m.textContent = 'Poppy could not show this list.'; m.className = 'pmsg bad'; }
+    var u = $('undo');
+    u.hidden = !(lastStep && tab === 'review');
+    if (lastStep) $('undo-text').textContent = lastStep.what + ': ' + lastStep.title;
+  }
+  /** Parent Mode opens on Settings while there is no key ("Start here"), else on Review. */
+  function openParentTab() { tab = getKey() ? 'review' : 'settings'; }
+
+  // ---- once a day, while Poppy is open: new uploads, fresh names, Made for Kids marks ----
+  function lastDailyTry() { try { var n = parseInt(readRaw(K_TRY) || '0', 10); return isFinite(n) ? n : 0; } catch (e) { return 0; } }
+  function dailyCheck() {
+    if (!canSave || !getKey() || busy2 || !mayUseChildMode()) return;
+    var now = Date.now();
+    if (!R.dailyCheckDue(library.lastCheckAt, lastDailyTry(), now)) return;
+    try { write(K_TRY, String(now)); } catch (e) { return; }
+    busy2 = true;
+    fullCheck().catch(function () {}).then(function () {
+      busy2 = false;
+      if (inParent()) renderParent();
+      else if (gate === 'CHILD' && !$('home').hidden) showHome();   // new "Allow all" videos appear; nothing else changes
+    });
+  }
+  setTimeout(dailyCheck, 3000);
+  setInterval(dailyCheck, 10 * 60 * 1000);
 
   route();
 })();

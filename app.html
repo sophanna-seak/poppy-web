@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>Poppy</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<!-- The page may load its own files, YouTube's player and YouTube's pictures. Nothing else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com; style-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<!-- The page may load its own files, YouTube's player and pictures, and ask YouTube's data service. Nothing else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src https://youtube.googleapis.com; style-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#FFE8EE">
@@ -34,7 +34,7 @@
   <p class="lead">For parents. Please read this once. Poppy opens after you agree.</p>
   <div class="privacy-text"></div>
   <button id="agree-yes" class="big" type="button">I agree</button>
-  <p class="small">You can read this again at any time: on the PIN screen ("Privacy") and in Parent Mode.</p>
+  <p class="small">You can read this again at any time: on the PIN screen ("Privacy") and in Parent Mode &gt; Settings.</p>
 </main>
 
 <!-- The same text, for reading again from the PIN screen. Unlocks nothing. -->
@@ -58,17 +58,100 @@
   <div id="pad" class="pad"></div>
 </main>
 
-<!-- PARENT MODE. Only reachable with the correct PIN. Still empty in this step. -->
-<main id="parent" class="screen page" hidden>
-  <h1 class="h1">Parent Mode</h1>
-  <p class="lead">Nothing to set up yet. Adding videos and channels comes in the next step.</p>
-  <button id="start-child" class="big" type="button">Start child mode</button>
-  <p class="small">On an iPhone, Poppy cannot lock itself to the screen. After "Start child mode", triple-click the side button to start Guided Access (switch it on once in Settings &gt; Accessibility &gt; Guided Access).</p>
-  <p class="small">Parent Mode closes by itself when you leave Poppy or do not touch it for 2 minutes.</p>
-  <p class="small">There is no PIN recovery. A forgotten PIN means: remove Poppy's website data in the iPhone's Settings and set it up again.</p>
-  <h2 class="h2">About, privacy and terms</h2>
-  <div class="privacy-text"></div>
+<!-- PARENT MODE. Only reachable with the correct PIN. -->
+<main id="parent" class="screen pscreen" hidden>
+  <header class="ptop">
+    <h1 class="h1">Parent Mode</h1>
+    <button id="start-child" class="big slim" type="button">Start child mode</button>
+  </header>
+  <p id="pmsg" class="pmsg" hidden></p>
+
+  <section id="tab-review" class="tab" hidden>
+    <p class="hint">Videos, channels, names and pictures on this screen come from YouTube.</p>
+    <div id="review-list"></div>
+  </section>
+
+  <section id="tab-channels" class="tab" hidden>
+    <p class="hint">Videos, channels, names and pictures on this screen come from YouTube.</p>
+    <h2 id="channels-title" class="h2">Channels</h2>
+    <div class="buttons"><button id="check-now" class="pill" type="button">Check now</button></div>
+    <p id="last-check" class="hint"></p>
+    <div id="channel-list"></div>
+  </section>
+
+  <section id="tab-add" class="tab" hidden>
+    <h2 class="h2">Add videos and channels</h2>
+    <p id="add-nokey" class="hint" hidden>First enter your YouTube API key in Settings.</p>
+    <input id="add-text" class="field" type="text" placeholder="Search words, or a YouTube link" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" aria-label="Search words, or a YouTube link">
+    <div class="buttons">
+      <button id="add-search" class="pill" type="button">Search</button>
+      <button id="add-open" class="pill" type="button">Open link</button>
+    </div>
+    <p id="search-count" class="hint"></p>
+    <p class="hint">Paste a link to a video, a playlist or a channel (with @name) and tap "Open link"; this uses no search. Videos and search results come from YouTube.</p>
+    <div id="add-channel"></div>
+    <div id="add-results"></div>
+    <div class="buttons"><button id="add-more" class="pill outline" type="button" hidden>Show more</button></div>
+  </section>
+
+  <section id="tab-settings" class="tab" hidden>
+    <div id="start-here" class="box" hidden>
+      <strong>Start here</strong>
+      <span>Poppy needs a YouTube API key before you can search or add videos. It is free. Make a key in Google Cloud that is limited to this website, then paste it below.</span>
+    </div>
+    <h2 class="h2">YouTube API key</h2>
+    <p id="key-state" class="hint"></p>
+    <p class="hint">In Google Cloud, limit the key to "Websites" with this address, and to "YouTube Data API v3" only:</p>
+    <p id="key-site" class="mono"></p>
+    <input id="key-text" class="field" type="password" placeholder="Paste the API key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" aria-label="API key">
+    <div class="buttons">
+      <button id="key-save" class="pill" type="button">Save key</button>
+      <button id="key-remove" class="pill outline danger" type="button">Remove key</button>
+    </div>
+    <h2 class="h2">Blocked words</h2>
+    <p class="hint">A video whose name contains one of these words is never shown, whatever else is set. At least 2 letters.</p>
+    <input id="word-text" class="field" type="text" placeholder="A word to block" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="60" aria-label="A word to block">
+    <div class="buttons"><button id="word-add" class="pill" type="button">Block this word</button></div>
+    <div id="word-list"></div>
+    <h2 class="h2">This iPhone</h2>
+    <p class="hint">Poppy cannot lock itself to the screen on an iPhone. After "Start child mode", triple-click the side button to start Guided Access (switch it on once in Settings &gt; Accessibility &gt; Guided Access).</p>
+    <p class="hint">Parent Mode closes by itself when you leave Poppy or do not touch it for 2 minutes. There is no PIN recovery: a forgotten PIN means removing Poppy's website data in the iPhone's Settings and setting it up again. That also removes your list.</p>
+    <h2 class="h2">About, privacy and terms</h2>
+    <div class="privacy-text"></div>
+  </section>
+
+  <div class="pfoot">
+    <div id="undo" class="undo" hidden><span id="undo-text"></span><button id="undo-btn" class="pill light" type="button">Undo</button></div>
+    <nav id="menu" class="menu">
+      <button type="button" data-tab="review">Review</button>
+      <button type="button" data-tab="channels">Channels</button>
+      <button type="button" data-tab="add">Add</button>
+      <button type="button" data-tab="settings">Settings</button>
+    </nav>
+  </div>
 </main>
+
+<!-- "Watch" in Parent Mode: the same YouTube player, for the parent only. The video need not be approved. -->
+<main id="preview" class="screen" hidden>
+  <div id="preview-stage" class="stage"></div>
+  <div class="page">
+    <h1 id="preview-title" class="title"></h1>
+    <p class="hint">Only you see this. Go back to the list to approve, hide or block it.</p>
+    <button id="preview-back" class="big slim" type="button">Back to the list</button>
+  </div>
+</main>
+
+<!-- A question before something that is hard to take back. Parent Mode only; never over a player. -->
+<div id="ask" class="ask" hidden>
+  <div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+    <h2 id="ask-title" class="h2"></h2>
+    <p id="ask-text"></p>
+    <div class="buttons">
+      <button id="ask-yes" class="pill light" type="button"></button>
+      <button id="ask-no" class="pill outline" type="button">Cancel</button>
+    </div>
+  </div>
+</div>
 
 <!-- CHILD HOME. Only approved videos are ever put here (see app.js). No search, no links. -->
 <main id="home" class="screen" hidden>
@@ -83,7 +166,6 @@
   <p id="lock-hint" class="lock-hint" hidden>For parents: hold the lock for 2 seconds.</p>
   <div id="grid" class="grid"></div>
   <p id="empty" class="empty" hidden>No videos yet</p>
-  <p class="build">Test build W3: a fixed list of 3 videos. Adding videos comes in the next step.</p>
 </main>
 
 <!-- PLAYER. YouTube's own player; nothing is ever drawn over it. -->
@@ -91,7 +173,7 @@
   <div class="watch">
     <div id="stage" class="stage"></div>
     <div class="info">
-      <h1 id="title" class="title"></h1>
+      <div class="titles"><h1 id="title" class="title"></h1><p id="channel" class="channel"></p></div>
       <button id="back" class="back" type="button">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 3 2.5 11.2a1 1 0 0 0 .65 1.76H5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-7.04h1.85a1 1 0 0 0 .65-1.76z"/></svg>
         <span>Back home</span>
@@ -103,6 +185,8 @@
 
 <noscript><p class="empty">Poppy needs JavaScript.</p></noscript>
 <script src="rules.js"></script>
+<script src="library.js"></script>
+<script src="api.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

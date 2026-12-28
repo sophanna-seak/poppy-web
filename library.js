@@ -1,0 +1,282 @@
+/*
+ * Poppy web app: the parent's saved list. A copy of the Android app's
+ * Library.kt, with the same saved format (version 2), so the same file
+ * can later be exported and imported on both.
+ *
+ * CORE RULE: a video is hidden unless a parent approved it.
+ * Everything in the app asks this object, and this object asks the rules.
+ * If the saved list is missing or cannot be read, the list is empty and
+ * nothing is shown.
+ *
+ * Nothing of the browser is in here: the place to save (store.read /
+ * store.write) and the clock are handed in, so it can be tested with node.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./rules.js'));
+  else root.PoppyLibrary = factory(root.PoppyRules);
+})(this, function (R) {
+  'use strict';
+
+  function kidsOf(text) { return text === 'YES' ? 'YES' : text === 'NO' ? 'NO' : 'UNKNOWN'; }
+  function str(x) { return typeof x === 'string' ? x : ''; }
+  function num(x) { return typeof x === 'number' && isFinite(x) ? x : 0; }
+  function mustStr(x) { if (typeof x !== 'string') throw new Error('bad list'); return x; }
+
+  /**
+   * store: { read(): string|null, write(text) }   clock: () => milliseconds
+   */
+  function Library(store, clock) {
+    var self = this;
+    self.videos = []; self.channels = []; self.blockedIds = []; self.blockedWords = []; self.lastCheckAt = 0;
+
+    function empty() { self.videos = []; self.channels = []; self.blockedIds = []; self.blockedWords = []; self.lastCheckAt = 0; }
+
+    function load() {
+      try {
+        var text = store.read();
+        if (text === null || text === undefined) { empty(); return; }
+        var root = JSON.parse(text);
+        if (!root || typeof root !== 'object' || !Array.isArray(root.videos) || !Array.isArray(root.channels)) throw new Error('bad list');
+        var videos = [];
+        root.videos.forEach(function (o) {
+          if (!o || typeof o !== 'object') throw new Error('bad list');
+          var id = mustStr(o.id);
+          if (!R.isVideoId(id)) return;
+          var st = mustStr(o.status);
+          // "REJECTED" is the old name for hidden. Anything unknown is hidden too.
+          var status = st === 'APPROVED' ? 'APPROVED' : st === 'PENDING' ? 'PENDING' : 'HIDDEN';
+          videos.push({
+            id: id, title: mustStr(o.title), channelId: str(o.channelId), channelTitle: str(o.channelTitle),
+            status: status, addedAt: num(o.addedAt), refreshedAt: num(o.refreshedAt), kids: kidsOf(o.kids)
+          });
+        });
+        var channels = root.channels.map(function (o) {
+          if (!o || typeof o !== 'object') throw new Error('bad list');
+          return {
+            id: mustStr(o.id), title: mustStr(o.title), uploadsId: mustStr(o.uploadsId), thumbUrl: str(o.thumbUrl),
+            // Only the exact text ALLOW_ALL allows all. Anything else is "I review each".
+            mode: o.mode === 'ALLOW_ALL' ? 'ALLOW_ALL' : 'REVIEW_EACH',
+            addedAt: num(o.addedAt), refreshedAt: num(o.refreshedAt)
+          };
+        });
+        // The block lists may be missing (old lists). If they are there but
+        // damaged, reading fails and everything stays hidden.
+        var ids = root.blockedIds === undefined ? [] : root.blockedIds;
+        var words = root.blockedWords === undefined ? [] : root.blockedWords;
+        if (!Array.isArray(ids) || !Array.isArray(words)) throw new Error('bad list');
+        ids.forEach(mustStr); words.forEach(mustStr);
+        self.videos = videos; self.channels = channels;
+        self.blockedIds = ids.filter(function (x, i) { return ids.indexOf(x) === i; });
+        self.blockedWords = words.slice();
+        self.lastCheckAt = num(root.lastCheckAt);
+      } catch (e) {
+        // Unreadable list: nothing is approved, so nothing is shown.
+        empty();
+      }
+    }
+
+    /** Saves. If saving fails, the change is thrown away (the saved list stays the truth) and an error is raised. */
+    function save() {
+      var root = {
+        version: 2, lastCheckAt: self.lastCheckAt, blockedIds: self.blockedIds, blockedWords: self.blockedWords,
+        videos: self.videos.map(function (v) {
+          return { id: v.id, title: v.title, channelId: v.channelId, channelTitle: v.channelTitle, status: v.status, addedAt: v.addedAt, refreshedAt: v.refreshedAt, kids: v.kids };
+        }),
+        channels: self.channels.map(function (c) {
+          return { id: c.id, title: c.title, uploadsId: c.uploadsId, thumbUrl: c.thumbUrl, mode: c.mode, addedAt: c.addedAt, refreshedAt: c.refreshedAt };
+        })
+      };
+      try { store.write(JSON.stringify(root)); }
+      catch (e) { load(); throw new Error('Poppy could not save the change. Nothing was changed.'); }
+    }
+
+    function find(id) { for (var i = 0; i < self.videos.length; i++) if (self.videos[i].id === id) return self.videos[i]; return null; }
+    function channelMode(channelId) { for (var i = 0; i < self.channels.length; i++) if (self.channels[i].id === channelId) return self.channels[i].mode; return null; }
+    function copy(v, changes) { var o = {}, k; for (k in v) o[k] = v[k]; for (k in changes) o[k] = changes[k]; return o; }
+
+    self.reload = load;
+
+    self.decide = function (video) { return R.decide(video, channelMode(video.channelId), self.blockedIds, self.blockedWords, clock()); };
+
+    /** What Child Mode may show: { id, title, channelId, channelTitle }, channels mixed evenly. */
+    self.approved = function () {
+      return R.mixByChannel(self.videos.filter(function (v) { return R.isVisible(self.decide(v)); }))
+        .map(function (v) { return { id: v.id, title: v.title, channelId: v.channelId, channelTitle: v.channelTitle }; });
+    };
+
+    /** The video only if the rules allow the child to see it. Anything else = null. */
+    self.findApproved = function (id) {
+      if (!R.isVideoId(id)) return null;
+      var v = find(id);
+      if (!v || !R.isVisible(self.decide(v))) return null;
+      return { id: v.id, title: v.title, channelId: v.channelId, channelTitle: v.channelTitle };
+    };
+    self.isApproved = function (id) { return self.findApproved(id) !== null; };
+
+    self.kidsOf = function (id) { var v = find(id); return v ? v.kids : 'UNKNOWN'; };
+    self.kidsUnknownIds = function () { return self.videos.filter(function (v) { return v.kids === 'UNKNOWN'; }).map(function (v) { return v.id; }); };
+    self.statusOf = function (id) { var v = find(id); return v ? v.status : null; };
+    self.hasChannel = function (id) { return channelMode(id) !== null; };
+    self.isBlocked = function (id, title) { return self.blockedIds.indexOf(id) >= 0 || R.blockedWordIn(str(title), self.blockedWords) !== null; };
+
+    /** The parent pressed "Add video": the video becomes approved. (A block still wins.) */
+    self.approve = function (info) {
+      if (!info || !R.isVideoId(info.id)) return;
+      var now = clock();
+      self.videos = self.videos.filter(function (v) { return v.id !== info.id; }).concat([{
+        id: info.id, title: str(info.title), channelId: str(info.channelId), channelTitle: str(info.channelTitle),
+        status: 'APPROVED', addedAt: now, refreshedAt: now, kids: kidsOf(info.kids)
+      }]);
+      save();
+    };
+
+    function stepFor(id, what) {
+      var v = find(id);
+      return v ? { what: what, title: v.title, videoId: id, previous: copy(v, {}), wasBlocked: self.blockedIds.indexOf(id) >= 0 } : null;
+    }
+    function setStatus(id, status) {
+      var now = clock();
+      self.videos = self.videos.map(function (v) {
+        return v.id !== id ? v : copy(v, { status: status, addedAt: status === 'APPROVED' ? now : v.addedAt });
+      });
+      save();
+    }
+    /** Review: Approve / Hide. Each returns what is needed to undo it (null if the video is not saved). */
+    self.approveSaved = function (id) { var s = stepFor(id, 'Approved'); if (s) setStatus(id, 'APPROVED'); return s; };
+    self.hide = function (id) { var s = stepFor(id, 'Hidden'); if (s) setStatus(id, 'HIDDEN'); return s; };
+
+    /** Blocks one video. A blocked video is never shown, whatever else is set. */
+    self.block = function (id) {
+      if (!R.isVideoId(id)) return null;
+      var v = find(id), was = self.blockedIds.indexOf(id) >= 0;
+      var step = { what: 'Blocked', title: v ? v.title : id, videoId: id, previous: v ? copy(v, {}) : null, wasBlocked: was };
+      if (!was) self.blockedIds = self.blockedIds.concat([id]);
+      save();
+      return step;
+    };
+    self.unblock = function (id) {
+      var v = find(id), was = self.blockedIds.indexOf(id) >= 0;
+      var step = { what: 'Unblocked', title: v ? v.title : id, videoId: id, previous: v ? copy(v, {}) : null, wasBlocked: was };
+      self.blockedIds = self.blockedIds.filter(function (x) { return x !== id; });
+      save();
+      return step;
+    };
+    /** Puts one video back exactly as it was before the step. */
+    self.undo = function (step) {
+      if (step.previous) {
+        self.videos = find(step.videoId)
+          ? self.videos.map(function (v) { return v.id === step.videoId ? step.previous : v; })
+          : self.videos.concat([step.previous]);
+      }
+      var without = self.blockedIds.filter(function (x) { return x !== step.videoId; });
+      self.blockedIds = step.wasBlocked ? without.concat([step.videoId]) : without;
+      save();
+    };
+
+    /** Adds a blocked title word. False if the word is too short or already there. */
+    self.addBlockedWord = function (raw) {
+      var word = R.cleanWord(raw);
+      if (!word || self.blockedWords.indexOf(word) >= 0) return false;
+      self.blockedWords = self.blockedWords.concat([word]);
+      save();
+      return true;
+    };
+    self.removeBlockedWord = function (word) { self.blockedWords = self.blockedWords.filter(function (w) { return w !== word; }); save(); };
+
+    self.setChannelMode = function (id, mode) {
+      var m = mode === 'ALLOW_ALL' ? 'ALLOW_ALL' : 'REVIEW_EACH';
+      self.channels = self.channels.map(function (c) { return c.id === id ? copy(c, { mode: m }) : c; });
+      save();
+    };
+    /** All channels were checked for new uploads just now. */
+    self.markChecked = function () { self.lastCheckAt = clock(); save(); };
+
+    /**
+     * Videos found on a saved channel. New ones are saved as PENDING. Ones
+     * already known keep their status, so a hidden video never comes back
+     * by itself. Returns how many were new.
+     */
+    self.addPending = function (found) {
+      var known = {}, now = clock(), fresh = [];
+      self.videos.forEach(function (v) { known[v.id] = true; });
+      (found || []).forEach(function (it) {
+        if (!it || !R.isVideoId(it.id) || known[it.id]) return;
+        known[it.id] = true;
+        fresh.push({ id: it.id, title: str(it.title), channelId: str(it.channelId), channelTitle: str(it.channelTitle), status: 'PENDING', addedAt: now, refreshedAt: now, kids: kidsOf(it.kids) });
+      });
+      if (fresh.length) { self.videos = self.videos.concat(fresh); save(); }
+      return fresh.length;
+    };
+
+    /** New channels always start as "I review each". */
+    self.addChannel = function (info) {
+      if (!info || !str(info.id) || !str(info.uploadsId) || self.hasChannel(info.id)) return;
+      var now = clock();
+      self.channels = self.channels.concat([{ id: info.id, title: str(info.title), uploadsId: info.uploadsId, thumbUrl: str(info.thumbUrl), mode: 'REVIEW_EACH', addedAt: now, refreshedAt: now }]);
+      save();
+    };
+    /** Removes the channel and its videos, except the ones the parent approved one by one. */
+    self.removeChannel = function (id) {
+      self.channels = self.channels.filter(function (c) { return c.id !== id; });
+      self.videos = self.videos.filter(function (v) { return v.channelId !== id || v.status === 'APPROVED'; });
+      save();
+    };
+
+    /** Fresh titles from YouTube. Videos YouTube no longer returns are removed. */
+    self.applyVideoRefresh = function (asked, found) {
+      var byId = {}, now = clock();
+      (found || []).forEach(function (f) { if (f && R.isVideoId(f.id)) byId[f.id] = f; });
+      var out = [];
+      self.videos.forEach(function (v) {
+        if (asked.indexOf(v.id) < 0) { out.push(v); return; }
+        var f = byId[v.id];
+        if (!f) return;
+        out.push(copy(v, {
+          title: str(f.title), channelId: str(f.channelId), channelTitle: str(f.channelTitle), refreshedAt: now,
+          // An answer without the mark does not wipe out what we already know.
+          kids: kidsOf(f.kids) !== 'UNKNOWN' ? kidsOf(f.kids) : v.kids
+        }));
+      });
+      self.videos = out;
+      save();
+    };
+    self.applyChannelRefresh = function (asked, found) {
+      var byId = {}, now = clock();
+      (found || []).forEach(function (f) { if (f && str(f.id)) byId[f.id] = f; });
+      var out = [];
+      self.channels.forEach(function (c) {
+        if (asked.indexOf(c.id) < 0) { out.push(c); return; }
+        var f = byId[c.id];
+        if (!f) return;
+        out.push(copy(c, { title: str(f.title), uploadsId: str(f.uploadsId) || c.uploadsId, thumbUrl: str(f.thumbUrl), refreshedAt: now }));
+      });
+      self.channels = out;
+      save();
+    };
+
+    load();
+  }
+
+  /**
+   * Looks for new uploads on every saved channel. latestUploads(uploadsId)
+   * returns a promise of videos. A channel that fails changes nothing, and
+   * then the check is not recorded as done.
+   */
+  function checkUploads(library, latestUploads) {
+    var added = 0, failed = [], channels = library.channels.slice(), i = 0;
+    function next() {
+      if (i >= channels.length) {
+        if (failed.length === 0) library.markChecked();
+        return { channelsChecked: channels.length, channelsFailed: failed, newVideos: added, complete: failed.length === 0 };
+      }
+      var channel = channels[i++];
+      return Promise.resolve().then(function () { return latestUploads(channel.uploadsId); }).then(function (found) {
+        // Only videos that really belong to this channel.
+        added += library.addPending((found || []).filter(function (v) { return v && v.channelId === channel.id; }));
+      }, function () { failed.push(channel.title); }).then(next);
+    }
+    return Promise.resolve().then(next);
+  }
+
+  return { Library: Library, checkUploads: checkUploads };
+});
