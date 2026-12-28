@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Poppy proof page</title>
+<!--
+  STEP W1: a PROOF PAGE, not the app. It tries only the risky parts of a
+  web-app Poppy on a real iPhone, so we know them before the big work:
+    1. the official YouTube IFrame player plays inside the page
+    2. taps on the player's logo / title cannot lead out ("Guarded" mode)
+    3. the wrong-video check works (another video = player is closed)
+    4. "Add to Home Screen" works, and saved data is still there later
+    5. YouTube's own full-screen button
+    6. no background play (pause when the page is not visible)
+  Nothing here is sent anywhere. Everything it saves stays in this browser.
+  No tracking, no analytics. The only outside address is YouTube's player.
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- YouTube asks embedding pages to send the Referer; this is the value it recommends. -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poppy">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#FFE8EE">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+  :root { --page:#FFE8EE; --ink:#3B2118; --soft:#6B4A40; --fill:#D37E91; --accent:#A6485F; --card:#FFFFFF; --bad:#9B1C0C; --ok:#1E6B3A; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; background:var(--page); color:var(--ink);
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; font-size:17px; line-height:1.4;
+    -webkit-text-size-adjust:100%; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  main { max-width: 720px; margin: 0 auto; padding: 12px 14px 40px; }
+  h1 { font-size: 24px; margin: 8px 0 2px; color: var(--accent); }
+  h2 { font-size: 19px; margin: 22px 0 8px; color: var(--accent); }
+  p { margin: 6px 0; }
+  .small { font-size: 15px; color: var(--soft); }
+  .box { background: var(--card); border-radius: 16px; padding: 12px 14px; }
+  table { width:100%; border-collapse: collapse; }
+  td { padding: 6px 4px; vertical-align: top; border-bottom: 1px solid #F3D5DC; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { color: var(--soft); width: 46%; }
+  .yes { color: var(--ok); font-weight: 700; }
+  .no { color: var(--bad); font-weight: 700; }
+  label { display:block; margin: 10px 0 4px; font-weight: 600; }
+  input[type=text] { width:100%; font-size:17px; padding:12px; border:2px solid var(--fill); border-radius:12px; background:#fff; color:var(--ink); }
+  .choice { display:flex; gap:10px; align-items:flex-start; padding:10px 0; font-weight:400; margin:0; }
+  .choice input { width:24px; height:24px; margin:2px 0 0; flex:none; accent-color: var(--accent); }
+  button { font: inherit; font-weight: 700; min-height: 48px; padding: 10px 20px; border-radius: 24px; border: 2px solid var(--accent);
+    background: var(--fill); color: var(--ink); cursor: pointer; touch-action: manipulation; }
+  button.plain { background: transparent; }
+  button:active { transform: scale(.97); }
+  .row { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+  /* The player: edge to edge, 16:9, black behind. NOTHING is ever drawn over it. */
+  #stage { display:none; margin: 14px -14px 0; background:#000; aspect-ratio: 16 / 9; position: relative; }
+  #stage iframe, #stage > div { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  #under { display:none; padding: 10px 0 0; }
+  #verdict { display:none; margin-top:12px; font-weight:700; }
+  #log { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; white-space: pre-wrap; word-break: break-word;
+    max-height: 340px; overflow:auto; -webkit-overflow-scrolling: touch; }
+  ol { padding-left: 22px; margin: 6px 0; }
+  li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Poppy proof page</h1>
+  <p class="small">Step W1. This is a test page, not the app. Nothing you do here is sent anywhere.</p>
+
+  <h2>1. This phone</h2>
+  <div class="box">
+    <table>
+      <tr><td>Opened from the Home Screen</td><td id="f-standalone"></td></tr>
+      <tr><td>Saved data found from before</td><td id="f-found"></td></tr>
+      <tr><td>First opened</td><td id="f-first"></td></tr>
+      <tr><td>Times opened</td><td id="f-count"></td></tr>
+      <tr><td>Last opened before now</td><td id="f-last"></td></tr>
+      <tr><td>Second storage (IndexedDB)</td><td id="f-idb"></td></tr>
+      <tr><td>Browser promises to keep the data</td><td id="f-persist"></td></tr>
+      <tr><td>Page address is safe (https)</td><td id="f-https"></td></tr>
+      <tr><td>Browser</td><td id="f-ua" class="small"></td></tr>
+    </table>
+  </div>
+
+  <h2>2. Play a video</h2>
+  <div class="box">
+    <label for="vid">YouTube link or video code</label>
+    <input id="vid" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <p class="small" id="vid-note">Paste a link to a video you know. The box keeps it for next time.</p>
+
+    <label class="choice"><input type="radio" name="mode" value="guard" checked>
+      <span><b>Guarded.</b> The player is shut in: it cannot open a new page or app. This is what Poppy needs.</span></label>
+    <label class="choice"><input type="radio" name="mode" value="plain">
+      <span><b>Plain.</b> YouTube's player as it comes. For comparing: taps on the logo may leave this page.</span></label>
+    <label class="choice"><input type="checkbox" id="fs" checked>
+      <span>Show YouTube's full-screen button</span></label>
+
+    <div class="row">
+      <button id="play">Play</button>
+    </div>
+  </div>
+
+  <!-- Player. Nothing of ours is placed on top of it. -->
+  <div id="stage"></div>
+  <div id="under">
+    <div class="row">
+      <button id="home">Back home</button>
+    </div>
+    <p class="small">While it plays, try the taps in part 3. The list in part 4 writes down what happened.</p>
+  </div>
+  <p id="verdict"></p>
+
+  <h2>3. What to try</h2>
+  <div class="box">
+    <ol>
+      <li>In <b>Guarded</b>: tap the YouTube logo, the video's title and the channel picture inside the player. Poppy must stay open. Nothing else may open.</li>
+      <li>Let the video run to its end, or tap a video under "More videos" inside the player. The player must close by itself.</li>
+      <li>Tap the full-screen button (two arrows) in the player, then leave full screen.</li>
+      <li>While it plays, go to the iPhone's Home Screen and come back. The video must be paused.</li>
+      <li>Do line 1 again in <b>Plain</b> and see what is different.</li>
+      <li>In Safari: Share, then "Add to Home Screen". Open Poppy from the new icon. "Opened from the Home Screen" must say Yes.</li>
+      <li>Open it again tomorrow and after 8 days. "Saved data found from before" must say Yes and "Times opened" must have gone up.</li>
+    </ol>
+  </div>
+
+  <h2>4. What happened</h2>
+  <div class="box">
+    <div id="log"></div>
+    <div class="row">
+      <button class="plain" id="copy">Copy this list</button>
+      <button class="plain" id="clear">Empty this list</button>
+    </div>
+    <p class="small">"Copy this list" lets you paste it into a message for Claude.</p>
+  </div>
+
+  <p class="small" style="margin-top:22px">Videos are played with YouTube's own player. By using it you agree to the
+    <a href="https://www.youtube.com/t/terms" rel="noopener">YouTube Terms of Service</a>;
+    Google's <a href="https://policies.google.com/privacy" rel="noopener">Privacy Policy</a> applies.</p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'poppy_w1';
+
+  // ---------- the written list (kept in storage, so it survives leaving the page) ----------
+  function stamp() { var d = new Date(); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString(); }
+  function readLog() { try { return JSON.parse(localStorage.getItem(KEY + '_log') || '[]'); } catch (e) { return []; } }
+  function showLog() { var l = readLog(); $('log').textContent = l.length ? l.join('\n') : '(nothing yet)'; $('log').scrollTop = 1e9; }
+  function log(text) {
+    var l = readLog(); l.push(stamp() + '  ' + text); if (l.length > 300) l = l.slice(-300);
+    try { localStorage.setItem(KEY + '_log', JSON.stringify(l)); } catch (e) {}
+    showLog();
+  }
+
+  // ---------- part 1: facts about this phone ----------
+  function yn(el, ok, yes, no) { el.textContent = ok ? (yes || 'Yes') : (no || 'No'); el.className = ok ? 'yes' : 'no'; }
+  var standalone = (window.navigator.standalone === true) ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  yn($('f-standalone'), standalone, 'Yes', 'No (opened in the browser)');
+  yn($('f-https'), location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  $('f-ua').textContent = navigator.userAgent;
+
+  var saved = null, storageWorks = true;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
+  var now = Date.now();
+  var found = !!(saved && saved.first);
+  var next = { first: found ? saved.first : now, count: (found ? saved.count : 0) + 1, last: now, video: found ? saved.video : '' };
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (e) { storageWorks = false; }
+  if (!storageWorks) { $('f-found').textContent = 'This browser refuses to save (private mode?)'; $('f-found').className = 'no'; }
+  else yn($('f-found'), found, 'Yes', 'No (first time here)');
+  $('f-first').textContent = new Date(next.first).toLocaleString();
+  $('f-count').textContent = String(next.count);
+  $('f-last').textContent = found ? new Date(saved.last).toLocaleString() : '-';
+
+  // A second kind of storage, because the real app would keep its list there.
+  (function idbTest() {
+    var el = $('f-idb');
+    if (!window.indexedDB) { yn(el, false, '', 'Not available'); return; }
+    try {
+      var open = indexedDB.open('poppy_w1', 1);
+      open.onupgradeneeded = function () { open.result.createObjectStore('kv'); };
+      open.onerror = function () { yn(el, false, '', 'Could not open'); };
+      open.onsuccess = function () {
+        var db = open.result, tx = db.transaction('kv', 'readwrite'), st = tx.objectStore('kv'), get = st.get('count');
+        get.onsuccess = function () {
+          var c = (get.result || 0) + 1; st.put(c, 'count');
+          el.textContent = 'Works, opened ' + c + ' time' + (c === 1 ? '' : 's');
+          el.className = (c === next.count) ? 'yes' : 'no';
+          if (c !== next.count) el.textContent += ' (differs from the first storage: one of them was emptied)';
+        };
+        get.onerror = function () { yn(el, false, '', 'Could not read'); };
+      };
+    } catch (e) { yn(el, false, '', 'Error: ' + e.message); }
+  })();
+
+  (function persistTest() {
+    var el = $('f-persist');
+    if (!(navigator.storage && navigator.storage.persisted)) { el.textContent = 'This browser cannot say'; return; }
+    navigator.storage.persisted().then(function (already) {
+      if (already) { yn(el, true); return; }
+      if (!navigator.storage.persist) { yn(el, false, '', 'No'); return; }
+      navigator.storage.persist().then(function (ok) { yn(el, ok, 'Yes (just asked)', 'No (asked, not granted)'); });
+    }).catch(function () { el.textContent = 'This browser cannot say'; });
+  })();
+
+  log('PAGE OPENED. From Home Screen: ' + (standalone ? 'yes' : 'no') + '. Saved data found: ' + (found ? 'yes' : 'no') +
+      '. Times opened: ' + next.count + '.');
+
+  // ---------- part 2: the player ----------
+  var DEFAULT_VIDEO = 'M7lc1UVf-VE'; // the sample video from YouTube's own player documentation
+  $('vid').value = next.video || DEFAULT_VIDEO;
+
+  /** A YouTube video code is exactly 11 letters, digits, "-" or "_". Anything else is refused. */
+  function videoId(text) {
+    text = (text || '').trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(text)) return text;
+    var m = /(?:[?&]v=|youtu\.be\/|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})(?:[?&#/]|$)/.exec(text);
+    return m ? m[1] : '';
+  }
+
+  var player = null, timer = null, VID = '', ready = false, apiWanted = false, apiReady = false, pending = null;
+  var frameLoads = 0, unknown = 0, UNKNOWN_MAX = 4, lastState = null;
+
+  function verdict(text, good) {
+    var v = $('verdict'); v.style.display = 'block'; v.textContent = text; v.className = good ? 'yes' : 'no';
+  }
+
+  /** Close the player completely. This is what "going Home" will be in the real app. */
+  function closePlayer(why) {
+    if (timer) { clearInterval(timer); timer = null; }
+    try { if (player && player.destroy) player.destroy(); } catch (e) {}
+    player = null; ready = false;
+    $('stage').innerHTML = ''; $('stage').style.display = 'none'; $('under').style.display = 'none';
+    if (why) log('PLAYER CLOSED: ' + why);
+  }
+
+  function loadApi() {
+    if (apiWanted) return; apiWanted = true;
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = function () { log('Could not load YouTube\'s player script (no internet?)'); verdict('YouTube\'s player could not be loaded.', false); apiWanted = false; };
+    document.head.appendChild(s);
+  }
+  window.onYouTubeIframeAPIReady = function () { apiReady = true; if (pending) { var p = pending; pending = null; p(); } };
+
+  // Which video is showing? Asked in two ways, as in the Android app.
+  function currentId() { try { var d = player.getVideoData(); return (d && d.video_id) || ''; } catch (e) { return ''; } }
+  function urlId() { try { var m = /[?&]v=([A-Za-z0-9_-]{11})/.exec(player.getVideoUrl() || ''); return m ? m[1] : ''; } catch (e) { return ''; } }
+
+  var STATE = { '-1': 'not started', '0': 'ended', '1': 'playing', '2': 'paused', '3': 'loading', '5': 'ready to play' };
+
+  function check() {
+    if (!player || !ready) return;
+    var a = currentId(), b = urlId();
+    if ((a && a !== VID) || (b && b !== VID)) {
+      try { player.stopVideo(); } catch (e) {}
+      closePlayer('WRONG VIDEO. The player showed ' + (a || b) + ' instead of ' + VID + '.');
+      verdict('Another video was started. The player was closed (this is correct).', true);
+      return;
+    }
+    var s = -1; try { s = player.getPlayerState(); } catch (e) {}
+    if (!(a || b) && (s === 1 || s === 3)) {
+      unknown++;
+      if (unknown >= UNKNOWN_MAX) { closePlayer('Something played but the player would not say which video. Not safe.'); verdict('The player could not say what it shows. It was closed.', false); return; }
+    } else unknown = 0;
+    if (s === 0) { closePlayer('The video ended.'); verdict('The video ended. The player was closed (this is correct).', true); }
+  }
+
+  function start() {
+    var id = videoId($('vid').value);
+    if (!id) { $('vid-note').textContent = 'That is not a YouTube video link or code.'; $('vid-note').className = 'no'; return; }
+    $('vid-note').textContent = 'Paste a link to a video you know. The box keeps it for next time.'; $('vid-note').className = 'small';
+    next.video = id; try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (e) {}
+
+    closePlayer('');
+    $('verdict').style.display = 'none';
+    VID = id; frameLoads = 0; unknown = 0; lastState = null;
+    var guard = document.querySelector('input[name=mode]:checked').value === 'guard';
+    var fs = $('fs').checked;
+
+    // We write the frame ourselves (YouTube's documentation allows this), so that
+    // in "Guarded" mode it is shut in from its very first moment.
+    var f = document.createElement('iframe');
+    f.id = 'yt';
+    f.title = 'YouTube video player';
+    f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    f.setAttribute('allow', 'autoplay; encrypted-media' + (fs ? '; fullscreen' : ''));
+    if (fs) f.setAttribute('allowfullscreen', '');
+    if (guard) {
+      // No "allow-popups", no "allow-top-navigation", no "allow-forms":
+      // the frame cannot open a window, an app, or replace this page.
+      f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+    }
+    f.src = 'https://www.youtube.com/embed/' + id +
+      '?enablejsapi=1&playsinline=1&rel=0&disablekb=1&iv_load_policy=3&fs=' + (fs ? 1 : 0) +
+      '&origin=' + encodeURIComponent(location.origin);
+    // The frame loads once. A second load = a tap sent it to another page.
+    f.addEventListener('load', function () {
+      frameLoads++;
+      if (frameLoads > 1) { closePlayer('The player\'s frame loaded another page.'); verdict('The player went to another page. It was closed (this is correct).', true); }
+    });
+    $('stage').appendChild(f);
+    $('stage').style.display = 'block'; $('under').style.display = 'block';
+    log('PLAY ' + id + '  mode: ' + (guard ? 'Guarded' : 'Plain') + ', full-screen button: ' + (fs ? 'on' : 'off'));
+
+    var attach = function () {
+      player = new YT.Player('yt', {
+        events: {
+          onReady: function (e) { ready = true; log('player is ready'); try { e.target.playVideo(); } catch (x) {} },
+          onStateChange: function (e) {
+            if (e.data !== lastState) { lastState = e.data; log('player: ' + (STATE[String(e.data)] || e.data)); }
+            check();
+          },
+          onError: function (e) {
+            log('player error ' + e.data + (e.data === 153 ? ' (YouTube did not get this page\'s address)' :
+              (e.data === 101 || e.data === 150) ? ' (this video may not be shown outside YouTube)' : ''));
+          },
+          onAutoplayBlocked: function () { log('the phone did not let the video start by itself; tap the player\'s play button'); }
+        }
+      });
+      timer = setInterval(check, 500);
+    };
+    if (apiReady) attach(); else { pending = attach; loadApi(); }
+    setTimeout(function () { try { $('stage').scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }, 50);
+  }
+
+  $('play').addEventListener('click', start);
+  $('home').addEventListener('click', function () { closePlayer('"Back home" was tapped.'); });
+
+  // ---------- things we watch ----------
+  // No background play: pause whenever this page is not visible.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      try { if (player && ready) player.pauseVideo(); } catch (e) {}
+      log('PAGE NOT VISIBLE (other app, Home Screen, screen off)' + (player ? ' -> video paused' : ''));
+    } else log('page visible again');
+  });
+  window.addEventListener('pagehide', function () { log('PAGE LEFT (closed, or another page took its place)'); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) log('page came back from the browser\'s memory'); });
+  // A tap inside the player takes the "focus" away from our page. Harmless, but good to see.
+  window.addEventListener('blur', function () { if (player) log('a tap went into the player'); });
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) {
+    document.addEventListener(n, function () {
+      var on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      log('FULL SCREEN ' + (on ? 'ON' : 'OFF'));
+    });
+  });
+  // A page may open a window only through window.open; the guarded frame cannot. Count our own (there are none).
+  window.addEventListener('error', function (e) { log('page error: ' + (e.message || 'unknown')); });
+
+  $('clear').addEventListener('click', function () { try { localStorage.removeItem(KEY + '_log'); } catch (e) {} showLog(); });
+  $('copy').addEventListener('click', function () {
+    var text = 'Poppy proof page\n' + navigator.userAgent + '\n' + readLog().join('\n');
+    var done = function (ok) { $('copy').textContent = ok ? 'Copied' : 'Could not copy'; setTimeout(function () { $('copy').textContent = 'Copy this list'; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    else done(false);
+  });
+  showLog();
+})();
+</script>
+</body>
+</html>
