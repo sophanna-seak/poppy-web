@@ -12,7 +12,7 @@
  *   storage and never leave the phone).
  */
 'use strict';
-var CACHE = 'poppy-files-2';
+var CACHE = 'poppy-files-3';
 var FILES = ['app.html', 'app.css', 'theme.js', 'rules.js', 'library.js', 'shelves.js', 'time.js', 'share.js', 'api.js', 'app.js',
   'baloo2.ttf', 'icon-180.png', 'icon-512.png', 'app.webmanifest'];
 
@@ -37,7 +37,8 @@ self.addEventListener('fetch', function (event) {
   var name = url.pathname.slice(scope.length);
   if (FILES.indexOf(name) < 0) return;                                          // anything else of the host: as usual
   event.respondWith(
-    fetch(req).then(function (res) {
+    // 'no-cache' = always ask the host whether the file changed, so an update is never held back by the browser's own store.
+    fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (cache) { cache.put(name, copy); }); }
       return res;
     }).catch(function () {

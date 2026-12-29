@@ -523,6 +523,8 @@
   // Step W3: saved things, agreement, PIN, Parent Mode gate
   // ======================================================================
 
+  // Shown in Settings, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
+  var APP_VERSION = '2026-12-29 B (one kept player)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
@@ -1529,6 +1531,7 @@
   }
 
   function renderSettings() {
+    $('app-version').textContent = 'This copy of Poppy: ' + APP_VERSION;
     renderLook();
     renderShare();
     renderTime();
