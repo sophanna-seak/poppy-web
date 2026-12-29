@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  var THEMES = { BLUSH: '#FFE8EE', OAT: '#F3E7D9', DUN: '#D8C7B5', DARK: '#231C1F' };
+  var THEMES = { BLUSH: '#FFE8EE', OAT: '#F3E7D9', DUN: '#D8C7B5', DARK: '#231C1F', GRANITE: '#E9E3E6' };
   var theme = 'BLUSH';
   try { var o = JSON.parse(localStorage.getItem('poppy_look') || 'null'); if (o && Object.prototype.hasOwnProperty.call(THEMES, o.theme)) theme = o.theme; } catch (e) {}
   window.PoppyTheme = {

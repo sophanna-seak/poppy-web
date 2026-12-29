@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>Poppy</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<!-- The page may load its own files, YouTube's player and pictures, and ask YouTube's data service. Nothing else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src https://youtube.googleapis.com; style-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<!-- The page may load its own files, YouTube's player and pictures, ask YouTube's data service, and (only if the parent switched sharing on) exchange the scrambled list with the family's own Firebase store. Nothing else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src 'self' https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; connect-src https://youtube.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#FFE8EE">
@@ -141,6 +141,28 @@
       <button id="import-list" class="pill outline" type="button">Restore from a file</button>
     </div>
     <input id="import-file" type="file" accept=".json,application/json,text/plain" hidden>
+    <h2 class="h2">Share with the other phone</h2>
+    <p class="hint">Both phones can keep the same list: videos, channels, your decisions, blocks, start page buttons, the daily limit and today's watch time. The list is scrambled on the phone with your family code before it leaves, so the store (your own Firebase database) cannot read it. The PIN, the API key, the watch history and the look are not shared.</p>
+    <p id="share-state" class="value"></p>
+    <div id="share-off">
+      <input id="share-host" class="field" type="text" placeholder="Address of your store (ends in firebasedatabase.app or firebaseio.com)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="140" aria-label="Address of your store">
+      <div class="buttons"><button id="share-start" class="pill" type="button">Start sharing (first phone)</button></div>
+      <p class="hint">On the SECOND phone type the same address, then the family code that the first phone shows, and tap "Join".</p>
+      <input id="share-code" class="field" type="text" placeholder="Family code (24 letters and numbers)" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="40" aria-label="Family code">
+      <div class="buttons"><button id="share-join" class="pill outline" type="button">Join (second phone)</button></div>
+    </div>
+    <div id="share-on" hidden>
+      <div class="buttons">
+        <button id="share-now" class="pill" type="button">Exchange now</button>
+        <button id="share-show" class="pill outline" type="button">Show the family code</button>
+        <button id="share-stop" class="pill outline danger" type="button">Stop sharing on this phone</button>
+      </div>
+      <div id="share-secret" class="editor" hidden>
+        <span class="hint">Type these two on the other phone. Show them to nobody else: whoever has both can change your child's list.</span>
+        <span class="hint">Address of the store</span><span id="share-secret-host" class="mono"></span>
+        <span class="hint">Family code</span><span id="share-secret-code" class="mono bigcode"></span>
+      </div>
+    </div>
     <h2 class="h2">Start page</h2>
     <p class="hint">Child Mode opens on a page with these buttons. Mark each channel with a button in "Channels". The child sees a button only when it holds a video you allowed; everything you have not marked is on the button "Fun" (you can rename that one, but not remove it).</p>
     <div id="shelf-list"></div>
@@ -271,6 +293,7 @@
 <script src="library.js"></script>
 <script src="shelves.js"></script>
 <script src="time.js"></script>
+<script src="share.js"></script>
 <script src="api.js"></script>
 <script src="app.js"></script>
 </body>

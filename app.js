@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  var R = window.PoppyRules, L = window.PoppyLibrary, Y = window.PoppyApi, S = window.PoppyShelves, T = window.PoppyTime;
+  var R = window.PoppyRules, L = window.PoppyLibrary, Y = window.PoppyApi, S = window.PoppyShelves, T = window.PoppyTime, P = window.PoppyShare;
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -25,6 +25,7 @@
   // ---- saving. Any failure is reported; nothing is guessed. ----
   var K_AGREED = 'poppy_agreed', K_PIN = 'poppy_pin', K_LOCK = 'poppy_pin_lock';
   var K_LIB = 'poppy_library', K_KEY = 'poppy_api_key', K_SEARCH = 'poppy_search_count', K_TRY = 'poppy_daily_try', K_SHELVES = 'poppy_shelves', K_TIME = 'poppy_time', K_HISTORY = 'poppy_history', K_LOOK = 'poppy_look';
+  var K_SHARE = 'poppy_share', K_SHARE_BASE = 'poppy_share_base', K_SHARE_AT = 'poppy_share_at', K_DEVICE = 'poppy_device', K_OTHERS = 'poppy_time_others';
   function readRaw(key) { return localStorage.getItem(key); }
   function write(key, value) { localStorage.setItem(key, value); }
   function storageWorks() {
@@ -43,7 +44,7 @@
   function approvedList() { try { return library.approved(); } catch (e) { return []; } }
 
   // ---- the look: theme, card look, start page look. Only looks; no rule reads these. ----
-  var THEME_NAMES = { BLUSH: 'Blush', OAT: 'Oat', DUN: 'Dun', DARK: 'Dark' };
+  var THEME_NAMES = { BLUSH: 'Blush', OAT: 'Oat', DUN: 'Dun', DARK: 'Dark', GRANITE: 'Granite' };
   var CARD_NAMES = { PLAY: 'Play tab', TOY: 'Toy block', PICTURE: 'Picture first' };
   var START_NAMES = { TILES: 'Colour tiles', BEAR: 'Bear says hello', PEEK: 'Peek inside' };
   function pick(names, value, fallback) { return (typeof value === 'string' && Object.prototype.hasOwnProperty.call(names, value)) ? value : fallback; }
@@ -108,11 +109,25 @@
   // ---- daily watch time (Poppy's own rule) and the watch history. Rules are in time.js. ----
   function todayNumber() { var now = Date.now(); return T.dayNumber(now, new Date(now).getTimezoneOffset()); }
   /** { limit, day } for today. Unreadable = no limit, nothing watched. */
-  function readTime() {
+  /** What THIS phone counted. Only this is ever written by the counting. */
+  function readOwnTime() {
     var o = null;
     try { o = JSON.parse(readRaw(K_TIME) || 'null'); } catch (e) {}
     o = o && typeof o === 'object' ? o : {};
     return { limit: T.cleanLimit(o.limit), day: T.forToday(T.cleanDay(o), todayNumber()) };
+  }
+  /** What the OTHER phone watched and added today (from the last exchange). Unreadable or another day = nothing. */
+  function readOthers(day) {
+    try {
+      var o = JSON.parse(readRaw(K_OTHERS) || 'null');
+      if (o && typeof o === 'object' && o.day === day) return { seconds: T.cleanDay({ usedSeconds: o.seconds }).usedSeconds, extra: T.cleanDay({ extraMinutes: o.extra }).extraMinutes };
+    } catch (e) {}
+    return { seconds: 0, extra: 0 };
+  }
+  /** For every decision and every display: this phone's count plus the other phone's. One limit for both. */
+  function readTime() {
+    var t = readOwnTime(), o = readOthers(t.day.day);
+    return { limit: t.limit, day: { day: t.day.day, usedSeconds: t.day.usedSeconds + o.seconds, extraMinutes: Math.min(t.day.extraMinutes + o.extra, 24 * 60) } };
   }
   function writeTime(t) { write(K_TIME, JSON.stringify({ limit: t.limit, day: t.day.day, usedSeconds: t.day.usedSeconds, extraMinutes: t.day.extraMinutes })); }
   /** True when no NEW video may start. */
@@ -139,9 +154,10 @@
     if (carry < 1) return;
     var secs = Math.floor(carry); carry -= secs;
     try {
-      var t = readTime(); t.day = T.addWatched(t.day, secs); writeTime(t);
+      var t = readOwnTime(); t.day = T.addWatched(t.day, secs); writeTime(t);
       // Time ran out: the playing video may finish, but nothing new can be picked.
-      if (T.timeIsUp(t.limit, t.day)) $('more').textContent = '';
+      if (timeIsUpNow()) $('more').textContent = '';
+      shareTick += secs; if (shareTick >= 300) { shareTick = 0; exchange(); }   // tell the other phone now and then
     } catch (e) {}
     playSeconds += secs;
     // "Made for Kids" videos (and not-looked-up ones) get no history row.
@@ -447,14 +463,15 @@
   // Step W3: saved things, agreement, PIN, Parent Mode gate
   // ======================================================================
 
-  var PRIVACY_VERSION = 4;   // raise when PRIVACY_TEXT changes what Poppy stores or does
+  var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
     'By using Poppy you agree to be bound by the YouTube Terms of Service:\nhttps://www.youtube.com/t/terms\n\n' +
     'Google Privacy Policy:\nhttps://policies.google.com/privacy\n\n' +
     'WHAT POPPY KEEPS, AND WHERE\n' +
-    'Everything Poppy saves stays in this browser on this phone. Poppy has no accounts, no tracking, ' +
-    'no analytics and no adverts of its own, and it sends your list to no one. In this browser Poppy ' +
+    'Everything Poppy saves stays in this browser on this phone, unless you switch on sharing with your ' +
+    'other phone (see below). Poppy has no accounts, no tracking, no analytics and no adverts of its own. ' +
+    'In this browser Poppy ' +
     'keeps: that you agreed to this text, your PIN (only as a scrambled check value), the count of wrong ' +
     'PIN tries, your YouTube API key, the videos and channels you saved with their names from YouTube, ' +
     'your blocked words, your start page buttons (their names and which channel belongs to which), ' +
@@ -475,6 +492,17 @@
     'So that Poppy still opens without internet, the browser keeps a copy of Poppy\'s own files on this ' +
     'phone (the page itself, not your list and nothing from YouTube). Videos need internet to play. ' +
     'Poppy also remembers the look you chose (theme, cards, start page).\n\n' +
+    'SHARING WITH YOUR OTHER PHONE (ONLY IF YOU SWITCH IT ON)\n' +
+    'If you switch on sharing in Settings, Poppy sends your list (videos, channels, your decisions, ' +
+    'blocks, start page buttons, the daily limit and today\'s watch time) to a Firebase database that ' +
+    'YOU created in your own Google account, and reads it from there. Before it leaves the phone the ' +
+    'list is scrambled with your family code, which only your phones know, so Google cannot read it. ' +
+    'Google sees your phone\'s internet address and when it connects. The PIN, the API key and the ' +
+    'watch history are never sent. Google also sees the address of your box and the size and time of each ' +
+    'upload. On this phone Poppy then also keeps the address of your database, the family code (readable ' +
+    'in this browser\'s storage), a copy of the last shared list and a random name for this phone. ' +
+    '"Stop sharing" ends it on this phone and removes these; to delete the stored copy, ' +
+    'delete it in your Firebase console. Without sharing, nothing of this happens.\n\n' +
     'KEEPING IT FRESH, AND DELETING\n' +
     'Saved names from YouTube are refreshed at least every 30 days; what cannot be refreshed is hidden. ' +
     'You can remove any channel or word, and hide or block any video, in Parent Mode. To delete everything ' +
@@ -556,7 +584,10 @@
   function toChild() {
     gate = 'CHILD'; readingPrivacy = false; previewing = false; stopPinTimer();
     shelfId = null; editing = null;   // Child Mode always starts on the start page
-    wantTime = false;
+    wantTime = false; showSecret = false;
+    // The family code and anything half-typed must not stay in the page behind Child Mode.
+    $('share-secret-code').textContent = ''; $('share-secret-host').textContent = ''; $('share-secret').hidden = true;
+    $('share-code').value = ''; $('share-host').value = '';
     lastStep = null; message = null;
     document.body.classList.remove('parent-side');
     route();
@@ -670,7 +701,8 @@
   }
 
   $('pin-back').addEventListener('click', toChild);
-  $('start-child').addEventListener('click', toChild);
+  // Leaving Parent Mode by the button: tell the other phone what changed.
+  $('start-child').addEventListener('click', function () { toChild(); exchange(); });
 
   // ---- the lock on the child home: it must be HELD for 2 seconds ----
   // Counted with the clock, so switching animations off cannot shorten it.
@@ -709,8 +741,8 @@
   for (var ab = 0; ab < addButtons.length; ab++) (function (b) {
     b.addEventListener('click', function () {
       if (gate !== 'PARENT' || !wantTime) return;
-      try { var t = readTime(); t.day = T.addExtra(t.day, parseInt(b.getAttribute('data-add'), 10)); writeTime(t); } catch (e) {}
-      toChild();
+      try { var t = readOwnTime(); t.day = T.addExtra(t.day, parseInt(b.getAttribute('data-add'), 10)); writeTime(t); } catch (e) {}
+      toChild(); exchange();
     });
   })(addButtons[ab]);
   $('addtime-back').addEventListener('click', toChild);
@@ -1158,7 +1190,7 @@
   // ---- Settings: daily watch time, history, save / restore ----
   function changeLimit(to) {
     if (!inParent()) return;
-    try { var t = readTime(); t.limit = T.cleanLimit(to); writeTime(t); message = null; } catch (e) { say('Poppy could not save the limit.', true); }
+    try { var t = readOwnTime(); t.limit = T.cleanLimit(to); writeTime(t); message = null; } catch (e) { say('Poppy could not save the limit.', true); }
     renderParent();
   }
   $('limit-less').addEventListener('click', function () { changeLimit(readTime().limit - T.STEP_MINUTES); });
@@ -1280,8 +1312,165 @@
     chooser('start-list', START_NAMES, look.start, 'start', false);
   }
 
+  // ======================================================================
+  // Sharing step: one list for both phones. The rules are in share.js.
+  // Nothing here runs unless the parent switched sharing on in Settings.
+  // ======================================================================
+  var shareTick = 0, sharing = false, shareKeys = null, shareKeysFor = '', showSecret = false;
+  /** { host, code } or null. Both are checked again every time they are read. */
+  function shareConfig() {
+    try {
+      var o = JSON.parse(readRaw(K_SHARE) || 'null');
+      var host = o && P.cleanHost(o.host), code = o && P.cleanCode(o.code);
+      return host && code ? { host: host, code: code } : null;
+    } catch (e) { return null; }
+  }
+  function deviceId() {
+    var d = null; try { d = readRaw(K_DEVICE); } catch (e) {}
+    if (typeof d === 'string' && /^[a-z0-9]{10}$/.test(d)) return d;
+    var bytes = crypto.getRandomValues(new Uint8Array(10)), abc = 'abcdefghijklmnopqrstuvwxyz0123456789'; d = '';
+    for (var i = 0; i < 10; i++) d += abc.charAt(bytes[i] % 36);
+    write(K_DEVICE, d); return d;
+  }
+  function shareBase() { try { var t = readRaw(K_SHARE_BASE); return t ? P.parse(t, Date.now()) : null; } catch (e) { return null; } }
+  /** This phone's own lists, as share.js wants them. */
+  function shareLocal() {
+    var t = readOwnTime();
+    return { videos: library.videos, channels: library.channels, blockedIds: library.blockedIds, blockedWords: library.blockedWords,
+      shelfData: shelfData, limit: t.limit, lastCheckAt: library.lastCheckAt, watch: { day: t.day.day, used: t.day.usedSeconds, extra: t.day.extraMinutes } };
+  }
+  function storeCall(cfg, box, method, body) {
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 15000);
+    var opts = { method: method, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: ctl ? ctl.signal : undefined };
+    if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers = { 'Content-Type': 'application/json' }; }
+    return fetch('https://' + cfg.host + '/boxes/' + box + '.json', opts).then(function (res) {
+      clearTimeout(timer);
+      if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The store refused. Check its rules (FIREBASE-STEPS.txt).' : res.status === 404 ? 'No store at that address. Check the address.' : 'The store answered with an error (' + res.status + ').');
+      return res.json();
+    }, function () { clearTimeout(timer); throw new Error('The store could not be reached. Check the internet and the address.'); });
+  }
+  /**
+   * One exchange. mode: 'run' (normal), 'start' (first phone), 'join' (second phone).
+   * Resolves to a short text for the parent; rejects with a reason. Never throws into Child Mode.
+   */
+  function exchangeWith(cfg, mode) {
+    var first = cfg.code !== shareKeysFor ? P.keysFromCode(cfg.code).then(function (k) { shareKeys = k; shareKeysFor = cfg.code; return k; }) : Promise.resolve(shareKeys);
+    return first.then(function (k) {
+      return storeCall(cfg, k.box, 'GET').then(function (boxed) {
+        return (boxed === null ? Promise.resolve(null) : P.unseal(k, boxed)).then(function (text) {
+          // From here to the save: one go, nothing else can run in between.
+          var now = Date.now();
+          var remote = text === null ? null : P.parse(text, now);          // not ours, damaged or changed = not used at all
+          if (mode === 'join' && !remote) throw new Error(boxed === null ? 'Nothing is stored for this family code at this address. Check both, letter by letter.' : 'The stored list does not open with this family code. Check the code.');
+          if (mode === 'start' && boxed !== null) throw new Error('Something is already stored for this code. Try again.');
+          var unreadable = boxed !== null && !remote;
+          var base = mode === 'run' ? shareBase() : null, dev = deviceId();
+          var before = shareLocal(), mine = P.fromLocal(before, base, now, dev);
+          var merged = P.merge(P.settle(mine, base, remote || P.empty(), now), remote || P.empty(), now), back = P.toLocal(merged, dev);
+          // What is about to be kept and sent must itself pass the strict reading, or nothing happens.
+          var mergedText = P.canon(merged);
+          if (!P.parse(mergedText, now)) throw new Error('This phone\'s list could not be prepared for sharing. Nothing was changed.');
+          var changed = !P.same({ v: before.videos, c: before.channels, i: before.blockedIds.slice().sort(), w: before.blockedWords.slice().sort(), s: before.shelfData, l: before.limit },
+                                { v: back.videos, c: back.channels, i: back.blockedIds, w: back.blockedWords, s: back.shelfData, l: back.limit });
+          if (changed) {
+            library.replaceShared(back);                                    // throws if it cannot be saved: then nothing else changes
+            write(K_SHELVES, S.toJson(back.shelfData)); shelfData = back.shelfData;
+            var t = readOwnTime(); t.limit = T.cleanLimit(back.limit); writeTime(t);
+          }
+          write(K_OTHERS, JSON.stringify(back.others));
+          var upload = (!remote || !P.same(merged, remote))
+            ? P.seal(k, mergedText, crypto.getRandomValues(new Uint8Array(12))).then(function (sealed) { return storeCall(cfg, k.box, 'PUT', sealed); })
+            : Promise.resolve();
+          return upload.then(function () {
+            // The notes of this exchange are kept only now, when the store really has it. After a
+            // failed upload the next exchange sees this phone's changes as changes again.
+            write(K_SHARE_BASE, mergedText);
+            write(K_SHARE_AT, String(Date.now()));
+            return { changed: changed, unreadable: unreadable };
+          });
+        });
+      });
+    });
+  }
+  /** The quiet exchange: at start, now and then, after changes. Failures are kept for Settings; nothing is shown to the child. */
+  var shareProblem = null;
+  function exchange() {
+    var cfg = shareConfig();
+    if (!cfg || sharing || busy2 || !canSave || !mayUseChildMode()) return Promise.resolve();
+    if (navigator.onLine === false) return Promise.resolve();
+    sharing = true;
+    return exchangeWith(cfg, 'run').then(function (r) {
+      shareProblem = r.unreadable ? 'The stored copy could not be read; this phone\'s list was put there again.' : null;
+      sharing = false;
+      if (r.changed) afterShared();
+      else if (inParent() && tab === 'settings' && !editing) renderParent();
+    }, function (e) { sharing = false; shareProblem = e && e.message ? e.message : 'The exchange failed.'; if (inParent() && tab === 'settings' && !editing) renderParent(); });
+  }
+  /** The other phone changed something: show it. A playing video is checked by its own loop (still approved?). */
+  function afterShared() {
+    tidyHistory();
+    if (inParent()) { lastStep = null; if (!editing) renderParent(); }
+    else if (gate === 'CHILD' && (!$('home').hidden || !$('timeup').hidden)) showHome();
+  }
+  setTimeout(exchange, 2000);
+  setInterval(exchange, 10 * 60 * 1000);
+  window.addEventListener('online', function () { setTimeout(exchange, 1500); });
+
+  function shareSetUp(mode) {
+    if (!inParent() || sharing || busy2) return;
+    var host = P.cleanHost($('share-host').value);
+    if (!host) { say('That is not the address of a Firebase store. It ends in firebasedatabase.app or firebaseio.com.', true); renderParent(); return; }
+    var code = mode === 'join' ? P.cleanCode($('share-code').value) : P.codeFromBytes(crypto.getRandomValues(new Uint8Array(15)));
+    if (!code) { say('The family code has 24 letters and numbers. Check it.', true); renderParent(); return; }
+    var cfg = { host: host, code: code };
+    sharing = true; say('Asking the store\u2026'); renderParent();
+    exchangeWith(cfg, mode).then(function () {
+      write(K_SHARE, JSON.stringify(cfg));
+      sharing = false; shareProblem = null; $('share-host').value = ''; $('share-code').value = '';
+      showSecret = mode === 'start';
+      say(mode === 'start' ? 'Sharing is on. Now type the address and the family code below into the other phone.' : 'Sharing is on. Both phones now hold the same list.');
+      lastStep = null; if (inParent()) renderParent();
+    }, function (e) {
+      // Nothing is kept from a failed try: no address, no code.
+      sharing = false; try { localStorage.removeItem(K_SHARE_BASE); } catch (x) {}
+      say(e && e.message ? e.message : 'That did not work.', true); if (inParent()) renderParent();
+    });
+  }
+  $('share-start').addEventListener('click', function () { shareSetUp('start'); });
+  $('share-join').addEventListener('click', function () {
+    if (!inParent()) return;
+    ask('Join the shared list?', 'This phone takes over the shared list. Where the two phones disagree about a video, a channel, a block or the daily limit, the more careful one wins (hidden beats approved, blocked beats not blocked, the shorter limit wins). Start page buttons come from the shared list. What only this phone has is added to both.', 'Join', false, function () { shareSetUp('join'); });
+  });
+  $('share-now').addEventListener('click', function () {
+    if (!inParent() || sharing) return;
+    say('Asking the store\u2026'); renderParent();
+    exchange().then(function () { if (inParent()) { say(shareProblem || 'Exchanged. Both phones hold the same list once the other one has been online.', !!shareProblem); renderParent(); } });
+  });
+  $('share-show').addEventListener('click', function () { if (inParent()) { showSecret = !showSecret; renderParent(); } });
+  $('share-stop').addEventListener('click', function () {
+    ask('Stop sharing on this phone?', 'This phone keeps its list as it is now, but no longer exchanges it. The other phone and the stored copy are not changed. The family code is forgotten on this phone.', 'Stop sharing', true, function () {
+      try { [K_SHARE, K_SHARE_BASE, K_SHARE_AT, K_OTHERS].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+      shareKeys = null; shareKeysFor = ''; showSecret = false; shareProblem = null;
+      say('Sharing is off on this phone.'); renderParent();
+    });
+  });
+  function renderShare() {
+    var cfg = shareConfig(), at = 0;
+    try { at = parseInt(readRaw(K_SHARE_AT) || '0', 10) || 0; } catch (e) {}
+    $('share-off').hidden = !!cfg; $('share-on').hidden = !cfg;
+    $('share-state').textContent = !cfg ? 'Sharing is off' : 'Sharing is on' + (at ? ' \u00B7 last exchange ' + new Date(at).toLocaleString() : ' \u00B7 no exchange yet');
+    $('share-start').disabled = $('share-join').disabled = $('share-now').disabled = sharing || busy2;
+    $('share-show').textContent = showSecret ? 'Hide the family code' : 'Show the family code';
+    $('share-secret').hidden = !(cfg && showSecret);
+    if (cfg && showSecret) { $('share-secret-host').textContent = cfg.host; $('share-secret-code').textContent = P.showCode(cfg.code); }
+    else { $('share-secret-host').textContent = ''; $('share-secret-code').textContent = ''; }
+    if (cfg && shareProblem && !message) say('Sharing: ' + shareProblem, true);
+  }
+
   function renderSettings() {
     renderLook();
+    renderShare();
     renderTime();
     renderShelves();
     var has = !!getKey();

@@ -269,6 +269,18 @@
       save();
     };
 
+    /**
+     * Takes over the list that came out of an exchange with the other phone
+     * (share.js). Only ever called with data that opened with the family
+     * code and passed share.js's check. Unlike a file, this CAN approve.
+     */
+    self.replaceShared = function (lists) {
+      self.videos = lists.videos; self.channels = lists.channels;
+      self.blockedIds = lists.blockedIds; self.blockedWords = lists.blockedWords;
+      self.lastCheckAt = lists.lastCheckAt;
+      save();
+    };
+
     self.applyChannelRefresh = function (asked, found) {
       var byId = {}, now = clock();
       (found || []).forEach(function (f) { if (f && str(f.id)) byId[f.id] = f; });

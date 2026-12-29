@@ -1,12 +1,12 @@
 /* Poppy web app, step W2. Colours = the Android app's Blush theme. The full look comes in W6. */
 :root, :root[data-theme="BLUSH"] {
   --back: #FFE8EE; --card: #FFFFFF; --ink: #5B3A29; --on-ink: #FFFFFF; --soft: rgba(91, 58, 41, .85);
-  --fill: #D37E91; --on-fill: #3B2118; --accent: #A6485F; --on-accent: #FFFFFF; --danger: var(--danger);
+  --fill: #D37E91; --on-fill: #3B2118; --accent: #A6485F; --on-accent: #FFFFFF; --danger: #A8320F;
   --placeholder: #F8CDD6; --edge: #A6485F; --light-edge: #3B2118;
   --bear-back: transparent; --bear-shadow: rgba(0, 0, 0, .12);
   --gap: 12px;
 }
-/* The other three themes. Same colours as the Android app (Look.kt). Only Blush has thin edge lines. */
+/* The other four themes. Same colours as the Android app (Look.kt). Only Blush has thin edge lines. */
 :root[data-theme="OAT"] {
   --back: #F3E7D9; --card: #FFFFFF; --ink: #544349; --on-ink: #F3E7D9; --soft: rgba(84, 67, 73, .88);
   --fill: #544349; --on-fill: #F3E7D9; --accent: #8A3A50; --on-accent: #F3E7D9; --danger: #B8221C;
@@ -21,6 +21,11 @@
   --back: #231C1F; --card: #3A2F33; --ink: #F3E7D9; --on-ink: #231C1F; --soft: rgba(243, 231, 217, .85);
   --fill: #D37E91; --on-fill: #3B2118; --accent: #EBA9B7; --on-accent: #231C1F; --danger: #FFA070;
   --placeholder: #544349; --edge: transparent; --light-edge: transparent; --bear-shadow: rgba(243, 231, 217, .14);
+}
+:root[data-theme="GRANITE"] {
+  --back: #E9E3E6; --card: #FFFFFF; --ink: #363336; --on-ink: #FFFFFF; --soft: rgba(54, 51, 54, .85);
+  --fill: #736F72; --on-fill: #FFFFFF; --accent: #6A5364; --on-accent: #FFFFFF; --danger: #A3261A;
+  --placeholder: #C3BABA; --edge: transparent; --light-edge: transparent;
 }
 @font-face { font-family: "Baloo 2"; src: url("baloo2.ttf") format("truetype"); font-weight: 400 800; font-display: swap; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -364,6 +369,11 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .sw-OAT { background: linear-gradient(135deg, #F3E7D9 50%, #544349 50%); }
 .sw-DUN { background: linear-gradient(135deg, #D8C7B5 50%, #67625C 50%); }
 .sw-DARK { background: linear-gradient(135deg, #231C1F 50%, #D37E91 50%); }
+.sw-GRANITE { background: linear-gradient(135deg, #E9E3E6 50%, #736F72 50%); }
 
 /* ================= step W7 ================= */
 .offline { margin: 8px var(--gap); padding: 10px 12px; border-radius: 14px; background: var(--card); color: var(--ink); font-size: 16px; text-align: center; }
+
+/* ================= sharing step ================= */
+.bigcode { font-size: 22px; font-weight: 700; letter-spacing: 1px; color: var(--ink); }
+.editor .mono { color: var(--ink); }

@@ -12,8 +12,8 @@
  *   storage and never leave the phone).
  */
 'use strict';
-var CACHE = 'poppy-files-1';
-var FILES = ['app.html', 'app.css', 'theme.js', 'rules.js', 'library.js', 'shelves.js', 'time.js', 'api.js', 'app.js',
+var CACHE = 'poppy-files-2';
+var FILES = ['app.html', 'app.css', 'theme.js', 'rules.js', 'library.js', 'shelves.js', 'time.js', 'share.js', 'api.js', 'app.js',
   'baloo2.ttf', 'icon-180.png', 'icon-512.png', 'app.webmanifest'];
 
 self.addEventListener('install', function (event) {
