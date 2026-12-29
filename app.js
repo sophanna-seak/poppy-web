@@ -336,8 +336,17 @@
   var SWITCH_MAX = 8;           // about 4 seconds for the kept player to show the new video
   var READY_WAIT_MS = 30000;    // no answer from the player at all = leave
 
+  /** Every way out of the player screen ends full screen first (where the browser lets a page do that). */
+  function endFullScreen() {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) { var p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); }
+      else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (e) {}
+  }
+
   /** Removes the player completely. */
   function closePlayer() {
+    endFullScreen();
     if (timer) { clearInterval(timer); timer = null; }
     if (startTimer) { clearTimeout(startTimer); startTimer = null; }
     if (parkTimer) { clearInterval(parkTimer); parkTimer = null; }
@@ -357,6 +366,7 @@
     if (parked) return;
     if (!(player && ready && stageEl && stageEl === $('stage') && document.getElementById('yt'))) { closePlayer(); return; }
     if (timer) { clearInterval(timer); timer = null; }
+    endFullScreen();
     try { player.pauseVideo(); } catch (e) { closePlayer(); return; }
     lastId = VID; VID = ''; allowed = null; gone = null; switching = 0;
     parked = true; parkNoise = 0;
@@ -449,9 +459,14 @@
     f.title = 'YouTube video player';
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
     f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    f.setAttribute('allow', 'autoplay; encrypted-media');
+    // Full screen with YouTube's own button: the CHILD's player only (as in the Android app). The
+    // parent's "Watch" has none, so it always closes with Parent Mode. Poppy has no button of its
+    // own for it and draws nothing over the player.
+    var fs = stage === $('stage');
+    f.setAttribute('allow', 'autoplay; encrypted-media' + (fs ? '; fullscreen' : ''));
+    if (fs) f.setAttribute('allowfullscreen', '');
     f.src = 'https://www.youtube.com/embed/' + id +
-      '?enablejsapi=1&playsinline=1&rel=0&disablekb=1&iv_load_policy=3&fs=0' +
+      '?enablejsapi=1&playsinline=1&rel=0&disablekb=1&iv_load_policy=3&fs=' + (fs ? 1 : 0) +
       '&origin=' + encodeURIComponent(location.origin);
     // The frame loads once. A second load = a tap sent it to another page.
     f.addEventListener('load', function () {
@@ -524,7 +539,7 @@
   // ======================================================================
 
   // Shown in Settings, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-29 B (one kept player)';
+  var APP_VERSION = '2026-12-29 C (full screen)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
