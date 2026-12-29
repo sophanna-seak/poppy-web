@@ -560,7 +560,7 @@
   // ======================================================================
 
   // Shown in Settings, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-29 F (remove videos without a channel)';
+  var APP_VERSION = '2026-12-29 G (no Shorts, 50 older videos)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
@@ -1019,10 +1019,43 @@
   }
 
   // ---- Channels ----
+  /** Asks YouTube for what is not known yet about saved videos: the "Made for Kids" mark and the length. A Short leaves the list. */
   function lookUpKids() {
-    var ids = library.kidsUnknownIds();
+    var ids = library.factsUnknownIds();
     if (!ids.length || !getKey()) return Promise.resolve();
     return api.videos(ids).then(function (found) { library.applyVideoRefresh(ids, found); }).catch(function () { /* try again next time */ });
+  }
+  function shortsNote(n) { return n === 0 ? '' : n === 1 ? ' 1 Short was left out.' : ' ' + n + ' Shorts were left out.'; }
+  /**
+   * One page (up to 50) of a channel's uploads, ready for Review: only videos not in the list yet,
+   * each asked from YouTube once more for its length and "Made for Kids" mark, Shorts left out.
+   * If YouTube cannot be asked, this fails and nothing is added.
+   */
+  function freshUploads(uploadsId, pageToken) {
+    return api.playlistItems(uploadsId, pageToken).then(function (page) {
+      var fresh = page.videos.filter(function (v) { return !library.has(v.id); });
+      if (!fresh.length) return { videos: [], shorts: 0, nextPageToken: page.nextPageToken };
+      return api.videos(fresh.map(function (v) { return v.id; })).then(function (found) {
+        var long = found.filter(function (v) { return !R.isShort(v.seconds); });
+        return { videos: long, shorts: found.length - long.length, nextPageToken: page.nextPageToken };
+      });
+    });
+  }
+  /** "Get 50 older videos": the next page of the channel's uploads, further back each time. */
+  function getOlder(channel) {
+    work(function () {
+      // The first time, the newest page is read once more, only to learn where the next one starts.
+      var start = channel.older ? Promise.resolve(channel.older) : api.playlistItems(channel.uploadsId).then(function (p) { return p.nextPageToken || 'END'; });
+      return start.then(function (token) {
+        if (token === 'END') { library.setOlder(channel.id, 'END'); say('"' + channel.title + '" has no older videos.'); return null; }
+        return freshUploads(channel.uploadsId, token).then(function (page) {
+          var added = library.addPending(page.videos.filter(function (v) { return v.channelId === channel.id; }));
+          library.setOlder(channel.id, page.nextPageToken || 'END');
+          say((added === 0 ? 'No new videos in these 50.' : added === 1 ? '1 older video is waiting in Review.' : added + ' older videos are waiting in Review.') +
+            shortsNote(page.shorts) + (page.nextPageToken ? (added === 0 ? ' Tap again to look further back.' : '') : ' That was the last of this channel.'));
+        });
+      });
+    });
   }
   function refreshOld() {
     var limit = Date.now() - R.REFRESH_AFTER_MS;
@@ -1034,7 +1067,7 @@
       .catch(function () { /* try again next time */ });
   }
   function fullCheck() {
-    return refreshOld().then(function () { return L.checkUploads(library, api.latestUploads); })
+    return refreshOld().then(function () { return L.checkUploads(library, function (uploadsId) { return freshUploads(uploadsId).then(function (p) { return p.videos; }); }); })
       .then(function (result) { return lookUpKids().then(function () { return result; }); });
   }
   function checkNow() {
@@ -1088,6 +1121,9 @@
           });
         });
       }, { disabled: !waiting.length, tag: 'approve-all' }));
+      var end = c.older === 'END';
+      more.appendChild(pill(end ? 'No older videos' : 'Get 50 older videos', end ? null : function () { getOlder(c); },
+        { outline: true, disabled: end || busy2 || !getKey(), tag: 'older' }));
       more.appendChild(pill('Remove channel', function () {
         var mine = library.videos.filter(function (v) { return v.channelId === c.id; });
         var showing = mine.filter(function (v) { return v.status === 'APPROVED'; }).length;
@@ -1159,7 +1195,20 @@
     work(function () { return api.playlistItems(pl, tk).then(function (p) { showPage(pl, p); }); });
   }
   /** "Add video" = approved at once. Then its "Made for Kids" mark is looked up (search does not give it). */
-  function addVideo(info) { act(function () { library.approve(info); }); lookUpKids().then(function () { if (inParent()) renderParent(); }); }
+  // Its length is asked first (search and channel pages do not give it): a Short is refused.
+  var SHORT_REFUSED = 'This is a Short (60 seconds or less). Poppy does not add Shorts.';
+  function addVideo(info) {
+    if (R.isShort(info.seconds)) { say(SHORT_REFUSED, true); renderParent(); return; }
+    work(function () {
+      var known = R.cleanSeconds(info.seconds) >= 0 ? Promise.resolve([info]) : api.videos([info.id]);
+      return known.then(function (found) {
+        var v = found[0];
+        if (!v) { say('YouTube could not find that video.', true); return; }
+        if (R.isShort(v.seconds) || !library.approve(v)) { say(SHORT_REFUSED, true); return; }
+        lastStep = null;
+      });
+    });
+  }
   /** Saves the channel as "I review each" and puts its latest uploads in Review. */
   function addChannel(channelId) {
     work(function () {
@@ -1167,9 +1216,11 @@
       return known.then(function (info) {
         if (!info) throw new Y.ApiProblem('YouTube could not find that channel.');
         library.addChannel(info);
-        return api.playlistItems(info.uploadsId).then(function (p) {
+        return freshUploads(info.uploadsId).then(function (p) {
           var added = library.addPending(p.videos.filter(function (v) { return v.channelId === info.id; }));
-          return lookUpKids().then(function () { say('Channel added as "I review each". ' + added + ' of its videos are waiting in Review.'); });
+          library.setOlder(info.id, p.nextPageToken || 'END');
+          say('Channel added as "I review each". ' + added + ' of its newest videos are waiting in Review.' + shortsNote(p.shorts) +
+            (p.nextPageToken ? ' For older ones: Channels > "Get 50 older videos".' : ''));
         });
       });
     });
@@ -1643,6 +1694,12 @@
     });
   }
   tidyHistory();
+  // Videos whose length is not known yet (saved before Poppy asked for it, or received from the other
+  // phone) are asked about once at start, so Shorts leave the list without waiting for the daily check.
+  setTimeout(function () {
+    if (!canSave || !getKey() || busy2 || !library.lengthUnknownIds().length) return;
+    lookUpKids().then(function () { if (inParent()) renderParent(); else if (gate === 'CHILD' && !$('home').hidden) showHome(); });
+  }, 1500);
   setTimeout(dailyCheck, 3000);
   setInterval(dailyCheck, 10 * 60 * 1000);
 

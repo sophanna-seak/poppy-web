@@ -130,6 +130,21 @@
   }
 
   /** channelMode: 'ALLOW_ALL', 'REVIEW_EACH' or null. blockedIds: array. */
+  // ---- Shorts (owner's rule, 2026-12-29): a video of 60 seconds or less is not wanted anywhere in Poppy.
+  // YouTube gives no mark for "Short"; the length (videos.list, contentDetails.duration) is official data.
+  var SHORT_MAX_SECONDS = 60;
+  /** "PT1M5S" -> 65. "P0D" (a live broadcast) -> 0. Missing or unreadable -> -1 = not known. */
+  function durationSeconds(text) {
+    if (typeof text !== 'string') return -1;
+    var m = /^P(?:(\d{1,5})D)?(?:T(?:(\d{1,5})H)?(?:(\d{1,5})M)?(?:(\d{1,7})S)?)?$/.exec(text);
+    if (!m || text === 'P' || text.charAt(text.length - 1) === 'T') return -1;
+    return (+(m[1] || 0)) * 86400 + (+(m[2] || 0)) * 3600 + (+(m[3] || 0)) * 60 + (+(m[4] || 0));
+  }
+  /** Only a KNOWN length from 1 to 60 seconds. 0 (live) and -1 (not known) are not Shorts. */
+  function isShort(seconds) { return typeof seconds === 'number' && seconds >= 1 && seconds <= SHORT_MAX_SECONDS; }
+  /** A saved length: a whole number from 0 up, anything else = -1 (not known). */
+  function cleanSeconds(x) { return typeof x === 'number' && isFinite(x) && x >= 0 && Math.floor(x) === x && x <= 9999999 ? x : -1; }
+
   function decide(video, channelMode, blockedIds, blockedWords, now) {
     if (blockedIds.indexOf(video.id) >= 0) return 'BLOCKED_VIDEO';
     if (blockedWordIn(typeof video.title === 'string' ? video.title : '', blockedWords) !== null) return 'BLOCKED_WORD';
@@ -205,6 +220,7 @@
     MAX_INFO_AGE_MS: MAX_INFO_AGE_MS, REFRESH_AFTER_MS: REFRESH_AFTER_MS, CHECK_EVERY_MS: CHECK_EVERY_MS,
     RETRY_AFTER_MS: RETRY_AFTER_MS, MIN_WORD_LENGTH: MIN_WORD_LENGTH, DAILY_SEARCHES: DAILY_SEARCHES,
     isVisible: isVisible, isVideoId: isVideoId, cleanWord: cleanWord, blockedWordIn: blockedWordIn,
+    SHORT_MAX_SECONDS: SHORT_MAX_SECONDS, durationSeconds: durationSeconds, isShort: isShort, cleanSeconds: cleanSeconds,
     canBeChecked: canBeChecked, decide: decide, dailyCheckDue: dailyCheckDue, mixByChannel: mixByChannel,
     parsePastedLink: parsePastedLink, pacificDay: pacificDay,
     PIN_LENGTH: PIN_LENGTH, FREE_TRIES: FREE_TRIES, FIRST_WAIT_MS: FIRST_WAIT_MS, MAX_WAIT_MS: MAX_WAIT_MS,

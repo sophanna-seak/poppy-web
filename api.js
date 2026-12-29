@@ -78,21 +78,22 @@
         return items(rootObj).map(function (item) {
           var id = item.id && item.id.videoId, sn = item.snippet;
           if (!sn || !R.isVideoId(id)) return null;
-          return { id: id, title: unescapeHtml(sn.title), channelId: s(sn.channelId), channelTitle: unescapeHtml(sn.channelTitle), kids: 'UNKNOWN' };
+          return { id: id, title: unescapeHtml(sn.title), channelId: s(sn.channelId), channelTitle: unescapeHtml(sn.channelTitle), kids: 'UNKNOWN', seconds: -1 };
         }).filter(Boolean);
       });
     };
 
-    /** videos.list. 1 unit for up to 50 ids. "status" carries status.madeForKids. */
+    /** videos.list. 1 unit for up to 50 ids. "status" carries status.madeForKids, "contentDetails" the length. */
     this.videos = function (ids) {
       return inTurn(chunks(ids), function (part) {
-        return get('videos', { part: 'snippet,status', id: part.join(','), maxResults: '50' }).then(function (rootObj) {
+        return get('videos', { part: 'snippet,status,contentDetails', id: part.join(','), maxResults: '50' }).then(function (rootObj) {
           return items(rootObj).map(function (item) {
             var sn = item.snippet;
             if (!sn || !R.isVideoId(item.id)) return null;
             var st = item.status;
             var kids = (!st || typeof st.madeForKids !== 'boolean') ? 'UNKNOWN' : st.madeForKids ? 'YES' : 'NO';
-            return { id: item.id, title: s(sn.title), channelId: s(sn.channelId), channelTitle: s(sn.channelTitle), kids: kids };
+            var seconds = R.durationSeconds(item.contentDetails ? item.contentDetails.duration : undefined);
+            return { id: item.id, title: s(sn.title), channelId: s(sn.channelId), channelTitle: s(sn.channelTitle), kids: kids, seconds: seconds };
           }).filter(Boolean);
         });
       });
@@ -127,7 +128,7 @@
           var id = sn.resourceId && sn.resourceId.videoId, owner = s(sn.videoOwnerChannelId);
           // Private and deleted videos have no owner. Skip them.
           if (!R.isVideoId(id) || !owner.trim()) return null;
-          return { id: id, title: s(sn.title), channelId: owner, channelTitle: s(sn.videoOwnerChannelTitle), kids: 'UNKNOWN' };
+          return { id: id, title: s(sn.title), channelId: owner, channelTitle: s(sn.videoOwnerChannelTitle), kids: 'UNKNOWN', seconds: -1 };
         }).filter(Boolean);
         return { videos: videos, nextPageToken: s(rootObj.nextPageToken).trim() || null };
       });

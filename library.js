@@ -45,9 +45,11 @@
           var st = mustStr(o.status);
           // "REJECTED" is the old name for hidden. Anything unknown is hidden too.
           var status = st === 'APPROVED' ? 'APPROVED' : st === 'PENDING' ? 'PENDING' : 'HIDDEN';
+          var seconds = R.cleanSeconds(o.seconds);
+          if (R.isShort(seconds)) return;                 // a Short is never in the list
           videos.push({
             id: id, title: mustStr(o.title), channelId: str(o.channelId), channelTitle: str(o.channelTitle),
-            status: status, addedAt: num(o.addedAt), refreshedAt: num(o.refreshedAt), kids: kidsOf(o.kids)
+            status: status, addedAt: num(o.addedAt), refreshedAt: num(o.refreshedAt), kids: kidsOf(o.kids), seconds: seconds
           });
         });
         var channels = root.channels.map(function (o) {
@@ -56,7 +58,7 @@
             id: mustStr(o.id), title: mustStr(o.title), uploadsId: mustStr(o.uploadsId), thumbUrl: str(o.thumbUrl),
             // Only the exact text ALLOW_ALL allows all. Anything else is "I review each".
             mode: o.mode === 'ALLOW_ALL' ? 'ALLOW_ALL' : 'REVIEW_EACH',
-            addedAt: num(o.addedAt), refreshedAt: num(o.refreshedAt)
+            addedAt: num(o.addedAt), refreshedAt: num(o.refreshedAt), older: str(o.older)
           };
         });
         // The block lists may be missing (old lists). If they are there but
@@ -80,10 +82,10 @@
       var root = {
         version: 2, lastCheckAt: self.lastCheckAt, blockedIds: self.blockedIds, blockedWords: self.blockedWords,
         videos: self.videos.map(function (v) {
-          return { id: v.id, title: v.title, channelId: v.channelId, channelTitle: v.channelTitle, status: v.status, addedAt: v.addedAt, refreshedAt: v.refreshedAt, kids: v.kids };
+          return { id: v.id, title: v.title, channelId: v.channelId, channelTitle: v.channelTitle, status: v.status, addedAt: v.addedAt, refreshedAt: v.refreshedAt, kids: v.kids, seconds: R.cleanSeconds(v.seconds) };
         }),
         channels: self.channels.map(function (c) {
-          return { id: c.id, title: c.title, uploadsId: c.uploadsId, thumbUrl: c.thumbUrl, mode: c.mode, addedAt: c.addedAt, refreshedAt: c.refreshedAt };
+          return { id: c.id, title: c.title, uploadsId: c.uploadsId, thumbUrl: c.thumbUrl, mode: c.mode, addedAt: c.addedAt, refreshedAt: c.refreshedAt, older: str(c.older) };
         })
       };
       try { store.write(JSON.stringify(root)); }
@@ -119,15 +121,17 @@
     self.hasChannel = function (id) { return channelMode(id) !== null; };
     self.isBlocked = function (id, title) { return self.blockedIds.indexOf(id) >= 0 || R.blockedWordIn(str(title), self.blockedWords) !== null; };
 
-    /** The parent pressed "Add video": the video becomes approved. (A block still wins.) */
+    /** The parent pressed "Add video": the video becomes approved. (A block still wins.) A Short is refused: false. */
     self.approve = function (info) {
-      if (!info || !R.isVideoId(info.id)) return;
+      if (!info || !R.isVideoId(info.id)) return false;
+      if (R.isShort(R.cleanSeconds(info.seconds))) return false;
       var now = clock();
       self.videos = self.videos.filter(function (v) { return v.id !== info.id; }).concat([{
         id: info.id, title: str(info.title), channelId: str(info.channelId), channelTitle: str(info.channelTitle),
-        status: 'APPROVED', addedAt: now, refreshedAt: now, kids: kidsOf(info.kids)
+        status: 'APPROVED', addedAt: now, refreshedAt: now, kids: kidsOf(info.kids), seconds: R.cleanSeconds(info.seconds)
       }]);
       save();
+      return true;
     };
 
     function stepFor(id, what) {
@@ -201,8 +205,9 @@
       self.videos.forEach(function (v) { known[v.id] = true; });
       (found || []).forEach(function (it) {
         if (!it || !R.isVideoId(it.id) || known[it.id]) return;
+        if (R.isShort(R.cleanSeconds(it.seconds))) return;      // Shorts never get into Review
         known[it.id] = true;
-        fresh.push({ id: it.id, title: str(it.title), channelId: str(it.channelId), channelTitle: str(it.channelTitle), status: 'PENDING', addedAt: now, refreshedAt: now, kids: kidsOf(it.kids) });
+        fresh.push({ id: it.id, title: str(it.title), channelId: str(it.channelId), channelTitle: str(it.channelTitle), status: 'PENDING', addedAt: now, refreshedAt: now, kids: kidsOf(it.kids), seconds: R.cleanSeconds(it.seconds) });
       });
       if (fresh.length) { self.videos = self.videos.concat(fresh); save(); }
       return fresh.length;
@@ -246,8 +251,10 @@
         if (asked.indexOf(v.id) < 0) { out.push(v); return; }
         var f = byId[v.id];
         if (!f) return;
+        var seconds = R.cleanSeconds(f.seconds) >= 0 ? R.cleanSeconds(f.seconds) : R.cleanSeconds(v.seconds);
+        if (R.isShort(seconds)) return;                  // it turned out to be a Short: it leaves the list
         out.push(copy(v, {
-          title: str(f.title), channelId: str(f.channelId), channelTitle: str(f.channelTitle), refreshedAt: now,
+          title: str(f.title), channelId: str(f.channelId), channelTitle: str(f.channelTitle), refreshedAt: now, seconds: seconds,
           // An answer without the mark does not wipe out what we already know.
           kids: kidsOf(f.kids) !== 'UNKNOWN' ? kidsOf(f.kids) : v.kids
         }));
@@ -290,9 +297,28 @@
      * code and passed share.js's check. Unlike a file, this CAN approve.
      */
     self.replaceShared = function (lists) {
-      self.videos = lists.videos; self.channels = lists.channels;
+      // What this phone alone knows (a video's length, how far back a channel was read) is not part
+      // of the shared list: it is carried over here.
+      var secs = {}, older = {};
+      self.videos.forEach(function (v) { secs['v:' + v.id] = R.cleanSeconds(v.seconds); });
+      self.channels.forEach(function (c) { older['c:' + c.id] = str(c.older); });
+      self.videos = lists.videos.map(function (v) { return copy(v, { seconds: secs['v:' + v.id] === undefined ? -1 : secs['v:' + v.id] }); });
+      self.channels = lists.channels.map(function (c) { return copy(c, { older: older['c:' + c.id] || '' }); });
+      return finishShared(lists);
+    };
+    function finishShared(lists) {
       self.blockedIds = lists.blockedIds; self.blockedWords = lists.blockedWords;
       self.lastCheckAt = lists.lastCheckAt;
+      save();
+    }
+
+    /** Videos whose "Made for Kids" mark or whose length is not known yet: to be asked from YouTube. */
+    self.factsUnknownIds = function () { return self.videos.filter(function (v) { return v.kids === 'UNKNOWN' || R.cleanSeconds(v.seconds) < 0; }).map(function (v) { return v.id; }); };
+    self.lengthUnknownIds = function () { return self.videos.filter(function (v) { return R.cleanSeconds(v.seconds) < 0; }).map(function (v) { return v.id; }); };
+    self.has = function (id) { return find(id) !== null; };
+    /** How far back the channel's uploads were read: '' = only the newest page, 'END' = everything, else the next page's token. */
+    self.setOlder = function (channelId, token) {
+      self.channels = self.channels.map(function (c) { return c.id !== channelId ? c : copy(c, { older: str(token) }); });
       save();
     };
 
