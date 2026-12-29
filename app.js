@@ -560,7 +560,7 @@
   // ======================================================================
 
   // Shown in Settings, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-29 E (remove channel removes all)';
+  var APP_VERSION = '2026-12-29 F (remove videos without a channel)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
@@ -1098,6 +1098,21 @@
       row.appendChild(more);
       box.appendChild(row);
     });
+    // Videos that belong to no channel in the list: left over from a channel removed earlier, or added by their own link.
+    var loose = library.withoutChannel();
+    if (loose.length) {
+      var shown = loose.filter(function (v) { return v.status === 'APPROVED'; }).length;
+      var count = loose.length + (loose.length === 1 ? ' video' : ' videos');
+      box.appendChild(el('h2', 'h2', 'Videos without a channel (' + loose.length + ')'));
+      box.appendChild(el('p', 'hint', count + ' in your list ' + (loose.length === 1 ? 'belongs' : 'belong') + ' to no channel above: left over from a channel you removed earlier, or added by ' + (loose.length === 1 ? 'its' : 'their') + ' own link. You find ' + (loose.length === 1 ? 'it' : 'them') + ' in Review.'));
+      var looseRow = el('div', 'buttons');
+      looseRow.appendChild(pill('Remove ' + count + ' without a channel', function () {
+        ask('Remove these videos?', count + ' that belong to no channel in your list ' + (loose.length === 1 ? 'is' : 'are') + ' removed from Poppy' + (shown ? ', ' + shown + ' of them approved by you' : '') +
+          '. This includes videos you added yourself by their link. Blocked videos stay blocked. A video you still want can be added again.', 'Remove', true,
+          function () { act(function () { library.removeWithoutChannel(); lastStep = null; }); });
+      }, { danger: true, outline: true, tag: 'remove-loose' }));
+      box.appendChild(looseRow);
+    }
   }
 
   // ---- Add ----

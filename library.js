@@ -223,6 +223,20 @@
       save();
     };
 
+    /** Videos whose channel is not in the saved channel list (left over from a removed channel, or added by their own link). */
+    self.withoutChannel = function () {
+      var ids = {}; self.channels.forEach(function (c) { ids['c:' + c.id] = true; });
+      return self.videos.filter(function (v) { return ids['c:' + v.channelId] !== true; });
+    };
+    /** Removes them all, whatever their status. Gives back how many went. */
+    self.removeWithoutChannel = function () {
+      var gone = self.withoutChannel().map(function (v) { return v.id; });
+      if (!gone.length) return 0;
+      self.videos = self.videos.filter(function (v) { return gone.indexOf(v.id) < 0; });
+      save();
+      return gone.length;
+    };
+
     /** Fresh titles from YouTube. Videos YouTube no longer returns are removed. */
     self.applyVideoRefresh = function (asked, found) {
       var byId = {}, now = clock();
