@@ -270,7 +270,8 @@
   var SCREENS = ['cannot', 'agree', 'privacy', 'pin', 'parent', 'preview', 'addtime', 'home', 'timeup', 'player'];
   /** Exactly one screen shows. Any screen but the player closes the player. */
   function show(id) {
-    if (id !== 'player' && id !== 'preview') closePlayer();
+    // The child's own screens let a healthy player rest (see restPlayer); every other screen removes it.
+    if (id === 'home' || id === 'timeup') restPlayer(); else if (id !== 'player' && id !== 'preview') closePlayer();
     if (id !== 'parent') closeAsk();
     for (var i = 0; i < SCREENS.length; i++) $(SCREENS[i]).hidden = SCREENS[i] !== id;
     window.scrollTo(0, 0);
@@ -278,7 +279,7 @@
 
   /** The child home. Also the place every doubt in the player ends. */
   function showHome() {
-    closePlayer();
+    restPlayer();
     if (!mayUseChildMode()) { route(); return; }
     gate = 'CHILD';
     if (timeIsUpNow()) { $('lock2-hint').hidden = true; show('timeup'); return; }   // instead of everything else
@@ -325,12 +326,22 @@
   var apiWanted = false, apiReady = false, pending = null;
   var frameLoads = 0, unknown = 0;
   var UNKNOWN_MAX = 4;          // about 2 seconds of "playing, but will not say what"
+  // ONE KEPT PLAYER (iPhone): Safari lets a video with sound start by itself only in a player that a
+  // finger has already tapped. So the CHILD's player is not thrown away between videos: it is paused,
+  // rests out of sight ("parked"), and the next video is loaded into the same player. Parent Mode, the
+  // PIN screen and every doubt still remove it completely. While parked it is watched: if it plays, it
+  // is removed.
+  var parked = false, parkTimer = null, parkNoise = 0, lastId = '';
+  var switching = 0, prevId = '', started = true, endWait = 0;
+  var SWITCH_MAX = 8;           // about 4 seconds for the kept player to show the new video
   var READY_WAIT_MS = 30000;    // no answer from the player at all = leave
 
   /** Removes the player completely. */
   function closePlayer() {
     if (timer) { clearInterval(timer); timer = null; }
     if (startTimer) { clearTimeout(startTimer); startTimer = null; }
+    if (parkTimer) { clearInterval(parkTimer); parkTimer = null; }
+    parked = false; switching = 0; lastId = '';
     pending = null;
     try { if (player && player.stopVideo) player.stopVideo(); } catch (e) {}
     try { if (player && player.destroy) player.destroy(); } catch (e) {}
@@ -340,6 +351,28 @@
   }
   /** Any doubt: remove the player and go where its owner said. */
   function leave() { var g = gone; closePlayer(); if (g) g(); }
+
+  /** The child's player, healthy and answering: pause it and let it rest for the next video. Anything else: remove it. */
+  function restPlayer() {
+    if (parked) return;
+    if (!(player && ready && stageEl && stageEl === $('stage') && document.getElementById('yt'))) { closePlayer(); return; }
+    if (timer) { clearInterval(timer); timer = null; }
+    try { player.pauseVideo(); } catch (e) { closePlayer(); return; }
+    lastId = VID; VID = ''; allowed = null; gone = null; switching = 0;
+    parked = true; parkNoise = 0;
+    parkTimer = setInterval(parkCheck, 500);
+  }
+  /** A resting player must stay silent and belongs to Child Mode only. */
+  function parkCheck() {
+    if (!parked) return;
+    if (gate !== 'CHILD' || !player) { closePlayer(); return; }
+    var s = -1; try { s = player.getPlayerState(); } catch (e) { closePlayer(); return; }
+    if (s === 1 || s === 3) {
+      parkNoise++;
+      try { player.pauseVideo(); } catch (e) {}
+      if (parkNoise >= UNKNOWN_MAX) closePlayer();        // it will not stay paused: remove it
+    } else parkNoise = 0;
+  }
 
   function loadApi() {
     if (apiWanted) return;
@@ -362,23 +395,50 @@
   /** Runs twice a second and on every change of the player. Any doubt = leave. */
   function check() {
     if (!player || !ready) return;
+    if (parked) { parkCheck(); return; }            // a resting player has its own check
     if (!allowed || !allowed(VID)) { leave(); return; }
     var a = currentId(), b = urlId();
+    if (switching) {
+      // The kept player was just told to show VID. Until it does, it may still name the video
+      // before (and only that one); if it has not changed in time, that is a doubt like any other.
+      if ((a || b) && (!a || a === VID) && (!b || b === VID)) switching = 0;
+      else {
+        if ((a && a !== VID && a !== prevId) || (b && b !== VID && b !== prevId)) { leave(); return; }
+        if (--switching <= 0) { leave(); return; }
+        return;
+      }
+    }
     if ((a && a !== VID) || (b && b !== VID)) { leave(); return; }           // wrong video
     var s = -1; try { s = player.getPlayerState(); } catch (e) {}
+    if (!started) {
+      // A kept player may still say "ended" (of the video before) for a moment.
+      if (s !== 0) started = true;
+      else { if (++endWait > SWITCH_MAX) leave(); return; }
+    }
     if (!(a || b) && (s === 1 || s === 3)) {
       unknown++;
       if (unknown >= UNKNOWN_MAX) { leave(); return; }                        // plays, but will not say what
     } else unknown = 0;
     if (stageEl === $('stage')) countTick(s === 1);                           // watch time: child player only
-    if (s === 0) leave();                                                     // the video ended
+    if (s === 0) { var g = gone; restPlayer(); if (g) g(); }                  // the video ended
   }
 
   /** Puts YouTube's player for this video into the stage. */
   function mount(stage, id, allowedFn, goneFn) {
+    // Another video picked from the list under the playing one: the same player is used again.
+    if (!parked && player && ready && stageEl === stage && stage === $('stage')) restPlayer();
+    if (parked && player && ready && stageEl === stage && stage === $('stage') && isVideoId(id) && allowedFn(id)) {
+      // The kept player: same frame, same guards, the next video.
+      clearInterval(parkTimer); parkTimer = null; parked = false;
+      VID = id; allowed = allowedFn; gone = goneFn; unknown = 0;
+      switching = SWITCH_MAX; prevId = lastId; started = false; endWait = 0;
+      var loaded = true;
+      try { player.loadVideoById(id); } catch (e) { loaded = false; }
+      if (loaded) { timer = setInterval(check, 500); return; }
+    }
     closePlayer();
     if (!isVideoId(id) || !allowedFn(id)) { goneFn(); return; }
-    stageEl = stage; VID = id; allowed = allowedFn; gone = goneFn; frameLoads = 0; unknown = 0;
+    stageEl = stage; VID = id; allowed = allowedFn; gone = goneFn; frameLoads = 0; unknown = 0; started = true;
 
     // We write the frame ourselves (YouTube's documentation allows this), so
     // that it is shut in from its very first moment:
@@ -396,7 +456,7 @@
     // The frame loads once. A second load = a tap sent it to another page.
     f.addEventListener('load', function () {
       frameLoads++;
-      if (frameLoads > 1 && VID === id) leave();
+      if (frameLoads > 1 && document.getElementById('yt') === f) { if (VID) leave(); else closePlayer(); }
     });
     stage.appendChild(f);
 
@@ -411,7 +471,7 @@
             if (!document.hidden) { try { e.target.playVideo(); } catch (x) {} }
           },
           onStateChange: function () { check(); },
-          onError: function () { if (VID === id) leave(); }   // the video cannot be shown
+          onError: function () { if (document.getElementById('yt') !== f) return; if (VID) leave(); else closePlayer(); }   // the video cannot be shown
         }
       });
       timer = setInterval(check, 500);
