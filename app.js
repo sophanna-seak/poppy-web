@@ -336,6 +336,26 @@
   var SWITCH_MAX = 8;           // about 4 seconds for the kept player to show the new video
   var READY_WAIT_MS = 30000;    // no answer from the player at all = leave
 
+  // While a video PLAYS the phone's screen is asked to stay on (the browser's own "screen wake lock").
+  // Not while paused, resting or closed, so a forgotten phone still locks itself. The browser drops the
+  // lock by itself when the page is not visible. A browser without it: nothing happens, as before.
+  var wake = null, wakeWanted = false, wakeAsking = false;
+  function keepAwake(on) {
+    wakeWanted = !!on;
+    if (!wakeWanted) { if (wake) { var w = wake; wake = null; try { w.release().catch(function () {}); } catch (e) {} } return; }
+    if (wake || wakeAsking || document.hidden) return;
+    try {
+      if (!navigator.wakeLock || !navigator.wakeLock.request) return;
+      wakeAsking = true;
+      navigator.wakeLock.request('screen').then(function (lock) {
+        wakeAsking = false;
+        if (!wakeWanted) { try { lock.release().catch(function () {}); } catch (e) {} return; }
+        wake = lock;
+        lock.addEventListener('release', function () { if (wake === lock) wake = null; });
+      }).catch(function () { wakeAsking = false; });
+    } catch (e) { wakeAsking = false; }
+  }
+
   /** Every way out of the player screen ends full screen first (where the browser lets a page do that). */
   function endFullScreen() {
     try {
@@ -346,7 +366,7 @@
 
   /** Removes the player completely. */
   function closePlayer() {
-    endFullScreen();
+    endFullScreen(); keepAwake(false);
     if (timer) { clearInterval(timer); timer = null; }
     if (startTimer) { clearTimeout(startTimer); startTimer = null; }
     if (parkTimer) { clearInterval(parkTimer); parkTimer = null; }
@@ -366,7 +386,7 @@
     if (parked) return;
     if (!(player && ready && stageEl && stageEl === $('stage') && document.getElementById('yt'))) { closePlayer(); return; }
     if (timer) { clearInterval(timer); timer = null; }
-    endFullScreen();
+    endFullScreen(); keepAwake(false);
     try { player.pauseVideo(); } catch (e) { closePlayer(); return; }
     lastId = VID; VID = ''; allowed = null; gone = null; switching = 0;
     parked = true; parkNoise = 0;
@@ -429,6 +449,7 @@
       unknown++;
       if (unknown >= UNKNOWN_MAX) { leave(); return; }                        // plays, but will not say what
     } else unknown = 0;
+    keepAwake(s === 1);
     if (stageEl === $('stage')) countTick(s === 1);                           // watch time: child player only
     if (s === 0) { var g = gone; restPlayer(); if (g) g(); }                  // the video ended
   }
@@ -539,7 +560,7 @@
   // ======================================================================
 
   // Shown in Settings, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-29 C (full screen)';
+  var APP_VERSION = '2026-12-29 D (screen stays on)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
