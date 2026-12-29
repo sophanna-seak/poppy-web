@@ -218,7 +218,8 @@
     /** Removes the channel and its videos, except the ones the parent approved one by one. */
     self.removeChannel = function (id) {
       self.channels = self.channels.filter(function (c) { return c.id !== id; });
-      self.videos = self.videos.filter(function (v) { return v.channelId !== id || v.status === 'APPROVED'; });
+      // ALL of the channel's videos go with it, approved ones too (owner's choice, 2026-12-29).
+      self.videos = self.videos.filter(function (v) { return v.channelId !== id; });
       save();
     };
 

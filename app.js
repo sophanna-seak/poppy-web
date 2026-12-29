@@ -560,7 +560,7 @@
   // ======================================================================
 
   // Shown in Settings, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-29 D (screen stays on)';
+  var APP_VERSION = '2026-12-29 E (remove channel removes all)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
@@ -1089,7 +1089,10 @@
         });
       }, { disabled: !waiting.length, tag: 'approve-all' }));
       more.appendChild(pill('Remove channel', function () {
-        ask('Remove this channel?', '"' + c.title + '" and its videos are removed from Poppy, except the videos you approved one by one.', 'Remove', true,
+        var mine = library.videos.filter(function (v) { return v.channelId === c.id; });
+        var showing = mine.filter(function (v) { return v.status === 'APPROVED'; }).length;
+        ask('Remove this channel?', '"' + c.title + '" and ALL its videos are removed from Poppy: ' + mine.length + (mine.length === 1 ? ' video' : ' videos') +
+          (showing ? ', ' + showing + ' of them approved by you' : '') + '. A video you still want can be added again with its link.', 'Remove', true,
           function () { act(function () { library.removeChannel(c.id); lastStep = null; }); });
       }, { danger: true, tag: 'remove-channel' }));
       row.appendChild(more);
