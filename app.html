@@ -22,199 +22,323 @@
 <body>
 
 <!-- Shown only if the browser cannot save or cannot scramble the PIN. Nothing else opens then. -->
-<main id="cannot" class="screen page" hidden>
-  <span class="bigbear" data-bear="awake"></span>
-  <h1 class="h1">Poppy cannot start here</h1>
-  <p id="cannot-why" class="lead"></p>
+<main id="cannot" class="screen ps doc" hidden>
+  <div class="doc-scroll">
+    <div class="doc-in centre">
+      <span class="badge huge red" data-ic="alert"></span>
+      <h1 class="pm-h1">Poppy cannot start here</h1>
+      <p id="cannot-why" class="doc-lead"></p>
+    </div>
+  </div>
 </main>
 
 <!-- BEFORE YOU START. Nothing else in Poppy opens before "I agree". -->
-<main id="agree" class="screen page" hidden>
-  <span class="bigbear" data-bear="awake"></span>
-  <h1 class="h1">Before you start</h1>
-  <p class="lead">For parents. Please read this once. Poppy opens after you agree.</p>
-  <div class="privacy-text"></div>
-  <button id="agree-yes" class="big" type="button">I agree</button>
-  <p class="small">You can read this again at any time: on the PIN screen ("Privacy") and in Parent Mode &gt; Settings.</p>
+<main id="agree" class="screen ps doc" hidden>
+  <div class="doc-scroll" tabindex="0">
+    <div class="doc-in">
+      <h1 class="pm-h1">Before you start</h1>
+      <p class="doc-lead">For parents. Please read this once. Poppy opens after you agree.</p>
+      <div class="panel privacy-text"></div>
+      <p class="hint">You can read this again at any time: on the PIN screen ("Privacy") and in Parent Mode &gt; "About, privacy and terms".</p>
+    </div>
+  </div>
+  <div class="doc-foot"><button id="agree-yes" class="btn fill full" type="button">I agree</button></div>
 </main>
 
 <!-- The same text, for reading again from the PIN screen. Unlocks nothing. -->
-<main id="privacy" class="screen page" hidden>
-  <span class="bigbear" data-bear="awake"></span>
-  <h1 class="h1">Privacy and terms</h1>
-  <div class="privacy-text"></div>
-  <button id="privacy-back" class="big" type="button">Back</button>
+<main id="privacy" class="screen ps doc" hidden>
+  <header class="pm-subbar">
+    <button id="privacy-back" class="roundbtn" type="button" aria-label="Back to the PIN screen"><span data-ic="back"></span></button>
+    <h1 class="pm-title">Privacy and terms</h1>
+  </header>
+  <div class="doc-scroll" tabindex="0">
+    <div class="doc-in">
+      <div class="panel privacy-text"></div>
+    </div>
+  </div>
 </main>
 
 <!-- PIN: choosing it (first start) and typing it (the lock). -->
-<main id="pin" class="screen pinscreen" hidden>
+<main id="pin" class="screen ps pinscreen" hidden>
   <div class="pinwords">
-    <span class="bigbear" data-bear="awake"></span>
-    <h1 id="pin-title" class="h1"></h1>
+    <span class="badge big" data-ic="lock"></span>
+    <h1 id="pin-title" class="pm-h1"></h1>
+    <p id="pin-note" class="note" role="status"></p>
     <div id="pin-dots" class="dots" role="img"><i></i><i></i><i></i><i></i></div>
-    <p id="pin-note" class="note"></p>
-    <button id="pin-back" class="textbtn" type="button">Back</button>
-    <button id="pin-privacy" class="textbtn smallbtn" type="button">Privacy</button>
   </div>
   <div id="pad" class="pad"></div>
+  <div class="pinlinks">
+    <button id="pin-back" class="btn text" type="button">Back</button>
+    <button id="pin-privacy" class="btn text" type="button">Privacy</button>
+  </div>
 </main>
 
-<!-- PARENT MODE. Only reachable with the correct PIN. -->
-<main id="parent" class="screen pscreen" hidden>
-  <header class="ptop">
-    <h1 class="h1">Parent Mode</h1>
-    <button id="start-child" class="big slim" type="button">Start child mode</button>
+<!-- PARENT MODE. Only reachable with the correct PIN. The open page is never saved. -->
+<main id="parent" class="screen ps pm" hidden>
+  <div id="pm-home" class="pm-home">
+    <header class="pm-homebar">
+      <div class="pm-homewords">
+        <h1 class="pm-h1">Parent Mode</h1>
+        <p class="pm-sub">Closes when you leave</p>
+      </div>
+      <button id="start-child" class="btn fill" type="button">Start child mode</button>
+    </header>
+    <div class="pm-scroll">
+      <div id="start-here" class="panel notice" hidden>
+        <div class="notice-top">
+          <span class="badge" data-ic="k"></span>
+          <div class="two"><div class="a strong">Start here: add your YouTube API key</div><div class="b">Without a key Poppy cannot search, add videos or look for new uploads. It is free.</div></div>
+        </div>
+        <button id="start-here-go" class="btn fill full" type="button">Add the key</button>
+      </div>
+      <div class="pm-tiles">
+        <button class="pm-tile" type="button" data-go="review" data-seg="WAITING"><span class="pm-tile-top"><span id="tile-waiting" class="pm-tile-n">0</span><span data-ic="chev" class="soft"></span></span><span class="pm-tile-l">to review</span></button>
+        <button class="pm-tile" type="button" data-go="review" data-seg="SHOWN"><span class="pm-tile-top"><span id="tile-showing" class="pm-tile-n">0</span><span data-ic="chev" class="soft"></span></span><span class="pm-tile-l">showing</span></button>
+        <button class="pm-tile" type="button" data-go="channels"><span class="pm-tile-top"><span id="tile-channels" class="pm-tile-n">0</span><span data-ic="chev" class="soft"></span></span><span class="pm-tile-l">channels</span></button>
+      </div>
+
+      <h2 class="pm-label">Videos</h2>
+      <nav class="panel" aria-label="Videos">
+        <button class="pm-nav" type="button" data-go="review"><span class="badge" data-ic="r"></span><span class="two"><span class="a">Review videos</span><span id="note-review" class="b"></span></span><span data-ic="chev" class="soft"></span></button>
+        <button class="pm-nav" type="button" data-go="channels"><span class="badge" data-ic="c"></span><span class="two"><span class="a">Channels</span><span id="note-channels" class="b"></span></span><span data-ic="chev" class="soft"></span></button>
+        <button class="pm-nav" type="button" data-go="add"><span class="badge" data-ic="a"></span><span class="two"><span class="a">Add a video or channel</span><span class="b">Search or paste a link</span></span><span data-ic="chev" class="soft"></span></button>
+      </nav>
+
+      <h2 class="pm-label">Rules</h2>
+      <nav class="panel" aria-label="Rules">
+        <button class="pm-nav" type="button" data-go="words"><span class="badge" data-ic="w"></span><span class="two"><span class="a">Blocked words</span><span id="note-words" class="b"></span></span><span data-ic="chev" class="soft"></span></button>
+        <button class="pm-nav" type="button" data-go="time"><span class="badge" data-ic="t"></span><span class="two"><span class="a">Daily watch time</span><span id="note-time" class="b"></span></span><span data-ic="chev" class="soft"></span></button>
+      </nav>
+
+      <h2 class="pm-label">This phone</h2>
+      <nav class="panel" aria-label="This phone">
+        <button class="pm-nav" type="button" data-go="share"><span class="badge" data-ic="s"></span><span class="two"><span class="a">Share with the other phone</span><span id="note-share" class="b"></span></span><span data-ic="chev" class="soft"></span></button>
+        <button class="pm-nav" type="button" data-go="look"><span class="badge" data-ic="l"></span><span class="two"><span class="a">Look of Child Mode</span><span id="note-look" class="b"></span></span><span data-ic="chev" class="soft"></span></button>
+        <button class="pm-nav" type="button" data-go="key"><span class="badge" data-ic="k"></span><span class="two"><span class="a">YouTube API key</span><span id="note-key" class="b"></span></span><span data-ic="chev" class="soft"></span></button>
+        <button class="pm-nav" type="button" data-go="backup"><span class="badge" data-ic="b"></span><span class="two"><span class="a">Save or restore your list</span></span><span data-ic="chev" class="soft"></span></button>
+        <button class="pm-nav" type="button" data-go="about"><span class="badge" data-ic="i"></span><span class="two"><span class="a">About, privacy and terms</span></span><span data-ic="chev" class="soft"></span></button>
+      </nav>
+      <p class="hint">Poppy cannot lock itself to the screen on an iPhone. After "Start child mode", triple-click the side button to start Guided Access.</p>
+    </div>
+  </div>
+
+  <div id="pm-pane" class="pm-pane" hidden>
+    <header class="pm-subbar">
+      <button id="pm-back" class="roundbtn" type="button" aria-label="Back to Parent Mode"><span data-ic="back"></span></button>
+      <h2 id="pm-title" class="pm-title"></h2>
+    </header>
+    <div id="pm-body" class="pm-scroll">
+      <p id="pmsg" class="pmsg" role="status" hidden></p>
+
+      <section id="page-review" class="pg" hidden>
+        <div id="review-seg" class="seg" role="group" aria-label="Which videos to list"></div>
+        <p class="hint">Videos, channels, names and pictures on this screen come from YouTube.</p>
+        <div id="review-list" class="stack"></div>
+      </section>
+
+      <section id="page-channels" class="pg" hidden>
+        <p class="hint">Videos, channels, names and pictures on this screen come from YouTube.</p>
+        <p id="last-check" class="hint"></p>
+        <div class="btnrow"><button id="check-now" class="btn fill" type="button">Check now</button></div>
+        <div id="channel-list" class="stack"></div>
+      </section>
+
+      <section id="page-add" class="pg" hidden>
+        <p id="add-nokey" class="hint" hidden>First add your YouTube API key (Parent Mode &gt; "YouTube API key").</p>
+        <div id="f-link" class="fieldwrap">
+          <label for="add-link">Paste a YouTube link</label>
+          <div class="fieldbox"><span data-ic="u"></span><input id="add-link" type="text" placeholder="Video, playlist or channel link" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300"></div>
+          <p class="fielderr" role="alert" hidden></p>
+        </div>
+        <div class="btnrow"><button id="add-open" class="btn fill" type="button">Open link</button></div>
+        <p class="hint">A link to a video, a playlist or a channel (with @name). This uses no search.</p>
+        <div id="f-search" class="fieldwrap gapabove">
+          <label for="add-text">Or search YouTube</label>
+          <div class="fieldbox"><span data-ic="q"></span><input id="add-text" type="text" placeholder="Search words" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300"></div>
+          <p class="fielderr" role="alert" hidden></p>
+        </div>
+        <div class="btnrow"><button id="add-search" class="btn fill" type="button">Search</button></div>
+        <p id="search-count" class="hint"></p>
+        <p class="hint">Videos and search results come from YouTube and are shown as YouTube returns them.</p>
+        <div id="add-channel" class="stack"></div>
+        <div id="add-results" class="stack"></div>
+        <div class="btnrow"><button id="add-more" class="btn" type="button" hidden>Show more</button></div>
+      </section>
+
+      <section id="page-words" class="pg" hidden>
+        <p class="hint">A video whose name contains one of these words is never shown, whatever else is set. At least 2 letters.</p>
+        <div id="f-word" class="fieldwrap gapabove">
+          <label for="word-text">A word to block</label>
+          <div class="fieldbox"><span data-ic="w"></span><input id="word-text" type="text" placeholder="Word" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="60"></div>
+          <p class="fielderr" role="alert" hidden></p>
+        </div>
+        <div class="btnrow"><button id="word-add" class="btn fill" type="button">Block this word</button></div>
+        <div id="word-list" class="stack"></div>
+      </section>
+
+      <section id="page-time" class="pg" hidden>
+        <div class="panel padded">
+          <div class="stepper">
+            <button id="limit-less" class="stepbtn" type="button" aria-label="15 minutes less"><span data-ic="minus"></span></button>
+            <div class="stepval"><span id="limit-num" class="bignum"></span><span id="limit-unit" class="unit"></span></div>
+            <button id="limit-more" class="stepbtn" type="button" aria-label="15 minutes more"><span data-ic="plus"></span></button>
+          </div>
+          <div class="centre-row"><button id="limit-none" class="sbtn neut" type="button">No limit</button></div>
+        </div>
+        <h3 class="pm-label">Today</h3>
+        <div class="panel padded">
+          <div id="limit-today" class="strongline"></div>
+          <div id="limit-bar" class="bar" role="img"><i id="limit-bar-fill"></i></div>
+          <div class="centre-row left"><button id="limit-add15" class="sbtn" type="button">Add 15 min for today</button></div>
+        </div>
+        <p class="hint">This limit is Poppy's own rule, not YouTube's. Only time while a video is really playing is counted. When the time is used up, the video that is playing may finish; after that Poppy shows "Time is up" until the next day. With the PIN you can add time for today.</p>
+        <h3 class="pm-label">Watch history · last 30 days</h3>
+        <p class="hint tight">What was watched in Child Mode. It stays in this browser on this phone and is shown only here. Videos that YouTube marks as "made for kids" are not written down, so this list can be empty or short.</p>
+        <div id="history-list" class="stack"></div>
+        <div class="btnrow"><button id="history-clear" class="btn danger" type="button">Clear history</button></div>
+      </section>
+
+      <section id="page-share" class="pg" hidden>
+        <p class="hint">Both phones can keep the same list: videos, channels, your decisions, blocks, start page buttons, the daily limit and today's watch time. The list is scrambled on the phone with your family code before it leaves, so the store (your own Firebase database) cannot read it. The PIN, the API key, the watch history and the look are not shared.</p>
+        <div id="share-off">
+          <p class="hint">Sharing is off. Both phones need the same store address and the same family code.</p>
+          <div id="f-host" class="fieldwrap gapabove">
+            <label for="share-host">Address of your store</label>
+            <div class="fieldbox"><span data-ic="u"></span><input id="share-host" type="text" placeholder="Ends in firebasedatabase.app or firebaseio.com" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="140"></div>
+            <p class="fielderr" role="alert" hidden></p>
+          </div>
+          <div class="btnrow"><button id="share-start" class="btn fill" type="button">Start sharing (first phone)</button></div>
+          <h3 class="pm-label">Or join the other phone</h3>
+          <p class="hint tight">On the SECOND phone type the same address above, then the family code that the first phone shows, and tap "Join".</p>
+          <div id="f-code" class="fieldwrap gapabove">
+            <label for="share-code">Family code</label>
+            <div class="fieldbox"><span data-ic="k"></span><input id="share-code" type="text" placeholder="24 letters and numbers" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="40"></div>
+            <p class="fielderr" role="alert" hidden></p>
+          </div>
+          <div class="btnrow"><button id="share-join" class="btn" type="button">Join (second phone)</button></div>
+        </div>
+        <div id="share-on" hidden>
+          <h3 class="pm-label">Status</h3>
+          <div class="panel">
+            <div class="prow"><span class="okdot" aria-hidden="true"></span><div class="two"><div class="a">Sharing is on</div><div id="share-state" class="b"></div></div></div>
+            <div class="prow"><div class="two"><div class="a">Family code</div><div id="share-code-state" class="b">Hidden</div></div><button id="share-show" class="sbtn" type="button">Show</button></div>
+            <div id="share-secret" class="secret" hidden>
+              <div class="b">Type these two on the other phone. Show them to nobody else: whoever has both can change your child's list. They are hidden again when you leave Parent Mode.</div>
+              <div class="b">Address of the store</div><div id="share-secret-host" class="mono"></div>
+              <div class="b">Family code</div><div id="share-secret-code" class="mono bigcode"></div>
+            </div>
+          </div>
+          <div class="btnrow">
+            <button id="share-now" class="btn fill" type="button">Exchange now</button>
+            <button id="share-stop" class="btn danger" type="button">Stop sharing on this phone</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="page-look" class="pg" hidden>
+        <p class="hint">These change only how Poppy looks, not which videos are shown. YouTube's player, its pictures and the video names stay as they are.</p>
+        <h3 class="pm-label">Video cards</h3>
+        <div id="card-list" class="seg" role="group" aria-label="Video cards"></div>
+        <h3 class="pm-label">Start page look</h3>
+        <div id="start-list" class="seg" role="group" aria-label="Start page look"></div>
+        <h3 class="pm-label">Start page buttons</h3>
+        <p class="hint tight">Child Mode opens on a page with these buttons. Mark each channel with a button in "Channels". The child sees a button only when it holds a video you allowed; everything you have not marked is on the button "Fun" (you can rename that one, but not remove it).</p>
+        <div id="shelf-list" class="panel gapabove"></div>
+        <div class="btnrow"><button id="shelf-add" class="btn" type="button">Add a button</button></div>
+      </section>
+
+      <section id="page-shelf" class="pg" hidden>
+        <div id="f-shelf" class="fieldwrap">
+          <label for="shelf-text">Name (up to 16 letters)</label>
+          <div class="fieldbox"><span data-ic="tag"></span><input id="shelf-text" type="text" placeholder="Name of the button" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="16"></div>
+          <p class="fielderr" role="alert" hidden></p>
+        </div>
+        <h3 class="pm-label">Picture</h3>
+        <div id="shelf-icons" class="picks" role="group" aria-label="Picture"></div>
+        <h3 class="pm-label">Colour (used by the Colour tiles look)</h3>
+        <div id="shelf-tints" class="picks" role="group" aria-label="Colour"></div>
+        <div class="btnrow">
+          <button id="shelf-save" class="btn fill" type="button">Save</button>
+          <button id="shelf-cancel" class="btn" type="button">Cancel</button>
+          <button id="shelf-remove" class="btn danger" type="button">Remove this button</button>
+        </div>
+      </section>
+
+      <section id="page-key" class="pg" hidden>
+        <p class="hint">Poppy needs your own key to search, add videos and look for new uploads. It is free. It is kept in this browser on this phone.</p>
+        <h3 class="pm-label">Status</h3>
+        <div class="panel">
+          <div class="prow"><span id="key-dot" class="okdot" aria-hidden="true"></span><div class="two"><div id="key-state" class="a"></div><div id="key-state2" class="b"></div></div></div>
+        </div>
+        <div id="f-key" class="fieldwrap gapabove">
+          <label id="key-label" for="key-text">New key</label>
+          <div class="fieldbox"><span data-ic="k"></span><input id="key-text" type="password" placeholder="Paste the key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120"></div>
+          <p class="fielderr" role="alert" hidden></p>
+        </div>
+        <div class="btnrow">
+          <button id="key-save" class="btn fill" type="button">Test and save</button>
+          <button id="key-remove" class="btn danger" type="button">Remove key</button>
+        </div>
+        <h3 class="pm-label">For the key page at Google</h3>
+        <div class="panel">
+          <div class="prow"><div class="two"><div class="a">Limit the key to "Websites" with this address</div><div id="key-site" class="b mono"></div></div></div>
+          <div class="prow"><div class="two"><div class="a">Limit it to this API only</div><div class="b">YouTube Data API v3</div></div></div>
+        </div>
+      </section>
+
+      <section id="page-backup" class="pg" hidden>
+        <p class="hint">The file holds your videos, channels and blocks. It has no key and no PIN. The same file can be opened by Poppy on the Android phone and the other way round.</p>
+        <div class="panel gapabove">
+          <button id="export-list" class="pm-nav" type="button"><span class="badge" data-ic="b"></span><span class="two"><span class="a">Save the list to a file</span></span><span data-ic="chev" class="soft"></span></button>
+          <button id="import-list" class="pm-nav" type="button"><span class="badge" data-ic="up"></span><span class="two"><span class="a">Restore from a file</span><span class="b">REPLACES the list here</span></span><span data-ic="chev" class="soft"></span></button>
+        </div>
+        <input id="import-file" type="file" accept=".json,application/json,text/plain" hidden>
+        <p class="hint">A file never approves: every video from a file waits in Review until you approve it again.</p>
+      </section>
+
+      <section id="page-about" class="pg" hidden>
+        <h3 class="pm-label">Poppy</h3>
+        <div class="panel">
+          <div class="prow"><div class="two"><div id="app-version" class="a"></div></div></div>
+        </div>
+        <h3 class="pm-label">This iPhone</h3>
+        <div class="panel">
+          <div class="prow"><div class="two"><div class="b">Poppy cannot lock itself to the screen on an iPhone. After "Start child mode", triple-click the side button to start Guided Access (switch it on once in Settings &gt; Accessibility &gt; Guided Access).</div></div></div>
+          <div class="prow"><div class="two"><div class="b">Parent Mode closes by itself when you leave Poppy or do not touch it for 2 minutes. There is no PIN recovery: a forgotten PIN means removing Poppy's website data in the iPhone's Settings and setting it up again. That also removes your list.</div></div></div>
+        </div>
+        <h3 class="pm-label">Privacy and terms</h3>
+        <div class="panel privacy-text"></div>
+      </section>
+    </div>
+    <div id="undo" class="undo" hidden><span id="undo-text"></span><button id="undo-btn" type="button">Undo</button></div>
+  </div>
+</main>
+
+<!-- "Watch" in Parent Mode: the same YouTube player, for the parent only. The video need not be approved. Nothing is drawn over the player. -->
+<main id="preview" class="screen ps pv" hidden>
+  <header class="pm-subbar pv-bar">
+    <button id="preview-back" class="roundbtn" type="button" aria-label="Back to the list"><span data-ic="back"></span></button>
+    <h1 class="pm-title">Watch</h1>
   </header>
-  <p id="pmsg" class="pmsg" hidden></p>
-
-  <section id="tab-review" class="tab" hidden>
-    <p class="hint">Videos, channels, names and pictures on this screen come from YouTube.</p>
-    <div id="review-list"></div>
-  </section>
-
-  <section id="tab-channels" class="tab" hidden>
-    <p class="hint">Videos, channels, names and pictures on this screen come from YouTube.</p>
-    <h2 id="channels-title" class="h2">Channels</h2>
-    <div class="buttons"><button id="check-now" class="pill" type="button">Check now</button></div>
-    <p id="last-check" class="hint"></p>
-    <div id="channel-list"></div>
-  </section>
-
-  <section id="tab-add" class="tab" hidden>
-    <h2 class="h2">Add videos and channels</h2>
-    <p id="add-nokey" class="hint" hidden>First enter your YouTube API key in Settings.</p>
-    <input id="add-text" class="field" type="text" placeholder="Search words, or a YouTube link" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" aria-label="Search words, or a YouTube link">
-    <div class="buttons">
-      <button id="add-search" class="pill" type="button">Search</button>
-      <button id="add-open" class="pill" type="button">Open link</button>
-    </div>
-    <p id="search-count" class="hint"></p>
-    <p class="hint">Paste a link to a video, a playlist or a channel (with @name) and tap "Open link"; this uses no search. Videos and search results come from YouTube.</p>
-    <div id="add-channel"></div>
-    <div id="add-results"></div>
-    <div class="buttons"><button id="add-more" class="pill outline" type="button" hidden>Show more</button></div>
-  </section>
-
-  <section id="tab-settings" class="tab" hidden>
-    <div id="start-here" class="box" hidden>
-      <strong>Start here</strong>
-      <span>Poppy needs a YouTube API key before you can search or add videos. It is free. Make a key in Google Cloud that is limited to this website, then paste it below.</span>
-    </div>
-    <h2 class="h2">YouTube API key</h2>
-    <p id="key-state" class="hint"></p>
-    <p class="hint">In Google Cloud, limit the key to "Websites" with this address, and to "YouTube Data API v3" only:</p>
-    <p id="key-site" class="mono"></p>
-    <input id="key-text" class="field" type="password" placeholder="Paste the API key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" aria-label="API key">
-    <div class="buttons">
-      <button id="key-save" class="pill" type="button">Save key</button>
-      <button id="key-remove" class="pill outline danger" type="button">Remove key</button>
-    </div>
-    <h2 class="h2">Blocked words</h2>
-    <p class="hint">A video whose name contains one of these words is never shown, whatever else is set. At least 2 letters.</p>
-    <input id="word-text" class="field" type="text" placeholder="A word to block" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="60" aria-label="A word to block">
-    <div class="buttons"><button id="word-add" class="pill" type="button">Block this word</button></div>
-    <div id="word-list"></div>
-    <h2 class="h2">Video cards</h2>
-    <div id="card-list" class="buttons"></div>
-    <h2 class="h2">Start page look</h2>
-    <div id="start-list" class="buttons"></div>
-    <p class="hint">These three change only how Poppy looks. YouTube's player, its pictures and the video names stay as they are.</p>
-    <h2 class="h2">Daily watch time</h2>
-    <p id="limit-value" class="value"></p>
-    <div class="buttons">
-      <button id="limit-less" class="pill" type="button">&minus; 15 minutes</button>
-      <button id="limit-more" class="pill" type="button">+ 15 minutes</button>
-      <button id="limit-none" class="pill outline" type="button">No limit</button>
-    </div>
-    <p id="limit-today" class="hint"></p>
-    <p class="hint">This limit is Poppy's own rule, not YouTube's. Only time while a video is really playing is counted. When the time is used up, the video that is playing may finish; after that Poppy shows "Time is up" until the next day. With the PIN you can add time for today.</p>
-    <h2 class="h2">Watch history</h2>
-    <p class="hint">What was watched in Child Mode in the last 30 days. It stays in this browser on this phone and is shown only here. Videos that YouTube marks as "made for kids" are not written down, so this list can be empty or short.</p>
-    <div id="history-list"></div>
-    <div class="buttons"><button id="history-clear" class="pill outline danger" type="button">Clear history</button></div>
-    <h2 class="h2">Save and restore the list</h2>
-    <p class="hint">"Save the list to a file" writes your videos, channels and blocks to a file (no key, no PIN). The same file can be opened by Poppy on the Android phone and the other way round. "Restore from a file" REPLACES the list here. A file never approves: every video from a file waits in Review.</p>
-    <div class="buttons">
-      <button id="export-list" class="pill" type="button">Save the list to a file</button>
-      <button id="import-list" class="pill outline" type="button">Restore from a file</button>
-    </div>
-    <input id="import-file" type="file" accept=".json,application/json,text/plain" hidden>
-    <h2 class="h2">Share with the other phone</h2>
-    <p class="hint">Both phones can keep the same list: videos, channels, your decisions, blocks, start page buttons, the daily limit and today's watch time. The list is scrambled on the phone with your family code before it leaves, so the store (your own Firebase database) cannot read it. The PIN, the API key, the watch history and the look are not shared.</p>
-    <p id="share-state" class="value"></p>
-    <div id="share-off">
-      <input id="share-host" class="field" type="text" placeholder="Address of your store (ends in firebasedatabase.app or firebaseio.com)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="140" aria-label="Address of your store">
-      <div class="buttons"><button id="share-start" class="pill" type="button">Start sharing (first phone)</button></div>
-      <p class="hint">On the SECOND phone type the same address, then the family code that the first phone shows, and tap "Join".</p>
-      <input id="share-code" class="field" type="text" placeholder="Family code (24 letters and numbers)" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="40" aria-label="Family code">
-      <div class="buttons"><button id="share-join" class="pill outline" type="button">Join (second phone)</button></div>
-    </div>
-    <div id="share-on" hidden>
-      <div class="buttons">
-        <button id="share-now" class="pill" type="button">Exchange now</button>
-        <button id="share-show" class="pill outline" type="button">Show the family code</button>
-        <button id="share-stop" class="pill outline danger" type="button">Stop sharing on this phone</button>
-      </div>
-      <div id="share-secret" class="editor" hidden>
-        <span class="hint">Type these two on the other phone. Show them to nobody else: whoever has both can change your child's list.</span>
-        <span class="hint">Address of the store</span><span id="share-secret-host" class="mono"></span>
-        <span class="hint">Family code</span><span id="share-secret-code" class="mono bigcode"></span>
-      </div>
-    </div>
-    <h2 class="h2">Start page</h2>
-    <p class="hint">Child Mode opens on a page with these buttons. Mark each channel with a button in "Channels". The child sees a button only when it holds a video you allowed; everything you have not marked is on the button "Fun" (you can rename that one, but not remove it).</p>
-    <div id="shelf-list"></div>
-    <div id="shelf-editor" class="editor" hidden>
-      <strong id="shelf-editor-title"></strong>
-      <input id="shelf-text" class="field" type="text" placeholder="Name of the button" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="16" aria-label="Name of the button">
-      <span class="hint">Picture</span>
-      <div id="shelf-icons" class="buttons"></div>
-      <span class="hint">Colour</span>
-      <div id="shelf-tints" class="buttons"></div>
-      <div class="buttons">
-        <button id="shelf-save" class="pill" type="button">Save button</button>
-        <button id="shelf-cancel" class="pill outline" type="button">Cancel</button>
-      </div>
-    </div>
-    <div class="buttons"><button id="shelf-add" class="pill" type="button">Add a button</button></div>
-    <h2 class="h2">This iPhone</h2>
-    <p class="hint">Poppy cannot lock itself to the screen on an iPhone. After "Start child mode", triple-click the side button to start Guided Access (switch it on once in Settings &gt; Accessibility &gt; Guided Access).</p>
-    <p class="hint">Parent Mode closes by itself when you leave Poppy or do not touch it for 2 minutes. There is no PIN recovery: a forgotten PIN means removing Poppy's website data in the iPhone's Settings and setting it up again. That also removes your list.</p>
-    <h2 class="h2">About, privacy and terms</h2>
-    <p id="app-version" class="hint"></p>
-    <div class="privacy-text"></div>
-  </section>
-
-  <div class="pfoot">
-    <div id="undo" class="undo" hidden><span id="undo-text"></span><button id="undo-btn" class="pill light" type="button">Undo</button></div>
-    <nav id="menu" class="menu">
-      <button type="button" data-tab="review">Review</button>
-      <button type="button" data-tab="channels">Channels</button>
-      <button type="button" data-tab="add">Add</button>
-      <button type="button" data-tab="settings">Settings</button>
-    </nav>
+  <div id="preview-stage" class="stage pv-stage"></div>
+  <div class="pv-info">
+    <h2 id="preview-title" class="pv-title"></h2>
+    <p id="preview-sub" class="pv-sub"></p>
+    <div id="preview-actions" class="btnrow"></div>
+    <p class="hint">Only parents see this. It adds no watch time and no history.</p>
   </div>
 </main>
 
-<!-- "Watch" in Parent Mode: the same YouTube player, for the parent only. The video need not be approved. -->
-<main id="preview" class="screen" hidden>
-  <div id="preview-stage" class="stage"></div>
-  <div class="page">
-    <h1 id="preview-title" class="title"></h1>
-    <p class="hint">Only you see this. Go back to the list to approve, hide or block it.</p>
-    <button id="preview-back" class="big slim" type="button">Back to the list</button>
-  </div>
-</main>
-
-<!-- A question before something that is hard to take back. Parent Mode only; never over a player. -->
-<div id="ask" class="ask" hidden>
-  <div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-title">
-    <h2 id="ask-title" class="h2"></h2>
-    <p id="ask-text"></p>
-    <div class="buttons">
-      <button id="ask-yes" class="pill light" type="button"></button>
-      <button id="ask-no" class="pill outline" type="button">Cancel</button>
-    </div>
+<!-- A question before something that is hard to take back, and the "more" list of a video. Parent Mode only; never over a player. -->
+<div id="ask" class="ps sheet-back" hidden>
+  <div id="ask-box" class="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title" tabindex="-1">
+    <span class="sheet-handle" aria-hidden="true"></span>
+    <span id="ask-badge" class="badge big"></span>
+    <h2 id="ask-title" class="sheet-title"></h2>
+    <p id="ask-text" class="sheet-text"></p>
+    <div id="ask-items" class="sheet-items" hidden></div>
+    <button id="ask-yes" class="sheetbtn" type="button"></button>
+    <button id="ask-no" class="sheetbtn neutral" type="button">Cancel</button>
   </div>
 </div>
 
@@ -256,18 +380,21 @@
 </main>
 
 <!-- More time for today. Only reachable with the correct PIN. -->
-<main id="addtime" class="screen" hidden>
-  <div class="page">
-    <h1 class="h1">Add time for today</h1>
-    <p id="addtime-now" class="hint"></p>
-    <div class="buttons centre">
-      <button class="big slim" type="button" data-add="15">+15 minutes</button>
-      <button class="big slim" type="button" data-add="30">+30 minutes</button>
-      <button class="big slim" type="button" data-add="60">+60 minutes</button>
-    </div>
-    <div class="buttons centre">
-      <button id="addtime-parent" class="pill outline" type="button">Open Parent Mode</button>
-      <button id="addtime-back" class="pill outline" type="button">Back</button>
+<main id="addtime" class="screen ps doc" hidden>
+  <header class="pm-subbar">
+    <button id="addtime-back" class="roundbtn" type="button" aria-label="Back to Child Mode"><span data-ic="back"></span></button>
+    <h1 class="pm-title">Add time for today</h1>
+  </header>
+  <div class="doc-scroll">
+    <div class="doc-in">
+      <div class="panel"><div class="prow"><span class="badge" data-ic="t"></span><div class="two"><div class="a strong">Time is up for today</div><div id="addtime-now" class="b"></div></div></div></div>
+      <h2 class="pm-label">Add for today only</h2>
+      <div class="addtime-buttons">
+        <button class="btn" type="button" data-add="15">+ 15 minutes</button>
+        <button class="btn" type="button" data-add="30">+ 30 minutes</button>
+        <button class="btn" type="button" data-add="60">+ 60 minutes</button>
+      </div>
+      <div class="btnrow"><button id="addtime-parent" class="btn text" type="button">Open Parent Mode</button></div>
     </div>
   </div>
 </main>
