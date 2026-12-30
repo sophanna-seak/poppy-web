@@ -27,9 +27,9 @@
    */
   function Library(store, clock) {
     var self = this;
-    self.videos = []; self.channels = []; self.blockedIds = []; self.blockedWords = []; self.lastCheckAt = 0;
+    self.videos = []; self.channels = []; self.blockedIds = []; self.blockedWords = []; self.lastCheckAt = 0; self.swept = 0;
 
-    function empty() { self.videos = []; self.channels = []; self.blockedIds = []; self.blockedWords = []; self.lastCheckAt = 0; }
+    function empty() { self.videos = []; self.channels = []; self.blockedIds = []; self.blockedWords = []; self.lastCheckAt = 0; self.swept = 0; }
 
     function load() {
       try {
@@ -71,6 +71,7 @@
         self.blockedIds = ids.filter(function (x, i) { return ids.indexOf(x) === i; });
         self.blockedWords = words.slice();
         self.lastCheckAt = num(root.lastCheckAt);
+        self.swept = num(root.swept);
       } catch (e) {
         // Unreadable list: nothing is approved, so nothing is shown.
         empty();
@@ -80,7 +81,7 @@
     /** Saves. If saving fails, the change is thrown away (the saved list stays the truth) and an error is raised. */
     function save() {
       var root = {
-        version: 2, lastCheckAt: self.lastCheckAt, blockedIds: self.blockedIds, blockedWords: self.blockedWords,
+        version: 2, lastCheckAt: self.lastCheckAt, swept: self.swept, blockedIds: self.blockedIds, blockedWords: self.blockedWords,
         videos: self.videos.map(function (v) {
           return { id: v.id, title: v.title, channelId: v.channelId, channelTitle: v.channelTitle, status: v.status, addedAt: v.addedAt, refreshedAt: v.refreshedAt, kids: v.kids, seconds: R.cleanSeconds(v.seconds) };
         }),
@@ -124,7 +125,7 @@
     /** The parent pressed "Add video": the video becomes approved. (A block still wins.) A Short is refused: false. */
     self.approve = function (info) {
       if (!info || !R.isVideoId(info.id)) return false;
-      if (R.isShort(R.cleanSeconds(info.seconds))) return false;
+      if (R.unwanted(info)) return false;
       var now = clock();
       self.videos = self.videos.filter(function (v) { return v.id !== info.id; }).concat([{
         id: info.id, title: str(info.title), channelId: str(info.channelId), channelTitle: str(info.channelTitle),
@@ -194,6 +195,15 @@
     };
     /** All channels were checked for new uploads just now. */
     self.markChecked = function () { self.lastCheckAt = clock(); save(); };
+    /** The whole list was gone through for Shorts and videos that cannot play (number = which round of rules). */
+    self.markSwept = function (round) { self.swept = round; save(); };
+    /** Removes these videos, whatever their status (ids: object with keys 'v:<id>'). Gives back how many went. */
+    self.removeIds = function (ids) {
+      var before = self.videos.length;
+      self.videos = self.videos.filter(function (v) { return ids['v:' + v.id] !== true; });
+      if (self.videos.length !== before) save();
+      return before - self.videos.length;
+    };
 
     /**
      * Videos found on a saved channel. New ones are saved as PENDING. Ones
@@ -205,7 +215,7 @@
       self.videos.forEach(function (v) { known[v.id] = true; });
       (found || []).forEach(function (it) {
         if (!it || !R.isVideoId(it.id) || known[it.id]) return;
-        if (R.isShort(R.cleanSeconds(it.seconds))) return;      // Shorts never get into Review
+        if (R.unwanted(it)) return;      // Shorts, and videos that cannot play outside YouTube, never get into Review
         known[it.id] = true;
         fresh.push({ id: it.id, title: str(it.title), channelId: str(it.channelId), channelTitle: str(it.channelTitle), status: 'PENDING', addedAt: now, refreshedAt: now, kids: kidsOf(it.kids), seconds: R.cleanSeconds(it.seconds) });
       });
@@ -252,7 +262,7 @@
         var f = byId[v.id];
         if (!f) return;
         var seconds = R.cleanSeconds(f.seconds) >= 0 ? R.cleanSeconds(f.seconds) : R.cleanSeconds(v.seconds);
-        if (R.isShort(seconds)) return;                  // it turned out to be a Short: it leaves the list
+        if (R.isShort(seconds) || f.embed === 'NO') return;   // a Short, or it cannot play outside YouTube: it leaves the list
         out.push(copy(v, {
           title: str(f.title), channelId: str(f.channelId), channelTitle: str(f.channelTitle), refreshedAt: now, seconds: seconds,
           // An answer without the mark does not wipe out what we already know.
@@ -287,7 +297,7 @@
     self.replaceWith = function (backup) {
       self.videos = backup.videos; self.channels = backup.channels;
       self.blockedIds = backup.blockedIds; self.blockedWords = backup.blockedWords;
-      self.lastCheckAt = 0;
+      self.lastCheckAt = 0; self.swept = 0;
       save();
     };
 

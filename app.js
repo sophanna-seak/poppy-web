@@ -560,7 +560,7 @@
   // ======================================================================
 
   // Shown in Settings, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-29 G (no Shorts, 50 older videos)';
+  var APP_VERSION = '2026-12-30 H (Shorts list, videos that cannot play)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
@@ -1025,19 +1025,57 @@
     if (!ids.length || !getKey()) return Promise.resolve();
     return api.videos(ids).then(function (found) { library.applyVideoRefresh(ids, found); }).catch(function () { /* try again next time */ });
   }
-  function shortsNote(n) { return n === 0 ? '' : n === 1 ? ' 1 Short was left out.' : ' ' + n + ' Shorts were left out.'; }
+  function shortsNote(n, blocked) {
+    return (n === 0 ? '' : n === 1 ? ' 1 Short was left out.' : ' ' + n + ' Shorts were left out.') +
+      (!blocked ? '' : blocked === 1 ? ' 1 video that cannot play outside YouTube was left out.' : ' ' + blocked + ' videos that cannot play outside YouTube were left out.');
+  }
+  /** A channel's Shorts (from its own Shorts list), remembered for 10 minutes so a few taps do not ask again. */
+  var shortsMemo = {};
+  function shortsOf(channelId) {
+    var m = shortsMemo['c:' + channelId];
+    if (m && Date.now() - m.at < 10 * 60 * 1000) return Promise.resolve(m.ids);
+    return api.shortIds(channelId).then(function (ids) { shortsMemo['c:' + channelId] = { at: Date.now(), ids: ids }; return ids; });
+  }
+  function channelIdOfUploads(uploadsId) { for (var i = 0; i < library.channels.length; i++) if (library.channels[i].uploadsId === uploadsId) return library.channels[i].id; return ''; }
+  /**
+   * Goes through the WHOLE saved list: asks YouTube about every video again (name, length, whether it
+   * may play outside YouTube) and reads each channel's Shorts list. Shorts and videos that cannot
+   * play leave the list. A failure changes nothing more and is tried again next time.
+   */
+  var SWEEP_ROUND = 1;
+  function sweep() {
+    if (!getKey()) return Promise.resolve();
+    var ids = library.videos.map(function (v) { return v.id; });
+    return Promise.resolve()
+      .then(function () { return ids.length ? api.videos(ids).then(function (f) { library.applyVideoRefresh(ids, f); }) : null; })
+      .then(function () {
+        var seen = {}, list = [];
+        library.videos.forEach(function (v) { if (v.channelId && !seen['c:' + v.channelId]) { seen['c:' + v.channelId] = true; list.push(v.channelId); } });
+        return list.reduce(function (p, ch) { return p.then(function () { return shortsOf(ch); }).then(function (set) { library.removeIds(set); }); }, Promise.resolve());
+      })
+      .then(function () { library.markSwept(SWEEP_ROUND); })
+      .catch(function () { /* try again next time */ });
+  }
   /**
    * One page (up to 50) of a channel's uploads, ready for Review: only videos not in the list yet,
    * each asked from YouTube once more for its length and "Made for Kids" mark, Shorts left out.
    * If YouTube cannot be asked, this fails and nothing is added.
    */
-  function freshUploads(uploadsId, pageToken) {
+  function freshUploads(uploadsId, pageToken, channelId) {
+    channelId = channelId || channelIdOfUploads(uploadsId);
     return api.playlistItems(uploadsId, pageToken).then(function (page) {
       var fresh = page.videos.filter(function (v) { return !library.has(v.id); });
-      if (!fresh.length) return { videos: [], shorts: 0, nextPageToken: page.nextPageToken };
-      return api.videos(fresh.map(function (v) { return v.id; })).then(function (found) {
-        var long = found.filter(function (v) { return !R.isShort(v.seconds); });
-        return { videos: long, shorts: found.length - long.length, nextPageToken: page.nextPageToken };
+      if (!fresh.length) return { videos: [], shorts: 0, blocked: 0, nextPageToken: page.nextPageToken };
+      return shortsOf(channelId).then(function (shortSet) {
+        return api.videos(fresh.map(function (v) { return v.id; })).then(function (found) {
+          var shorts = 0, blocked = 0, keep = [];
+          found.forEach(function (v) {
+            if (shortSet['v:' + v.id] === true || R.isShort(v.seconds)) shorts++;
+            else if (v.embed === 'NO') blocked++;
+            else keep.push(v);
+          });
+          return { videos: keep, shorts: shorts, blocked: blocked, nextPageToken: page.nextPageToken };
+        });
       });
     });
   }
@@ -1048,11 +1086,11 @@
       var start = channel.older ? Promise.resolve(channel.older) : api.playlistItems(channel.uploadsId).then(function (p) { return p.nextPageToken || 'END'; });
       return start.then(function (token) {
         if (token === 'END') { library.setOlder(channel.id, 'END'); say('"' + channel.title + '" has no older videos.'); return null; }
-        return freshUploads(channel.uploadsId, token).then(function (page) {
+        return freshUploads(channel.uploadsId, token, channel.id).then(function (page) {
           var added = library.addPending(page.videos.filter(function (v) { return v.channelId === channel.id; }));
           library.setOlder(channel.id, page.nextPageToken || 'END');
           say((added === 0 ? 'No new videos in these 50.' : added === 1 ? '1 older video is waiting in Review.' : added + ' older videos are waiting in Review.') +
-            shortsNote(page.shorts) + (page.nextPageToken ? (added === 0 ? ' Tap again to look further back.' : '') : ' That was the last of this channel.'));
+            shortsNote(page.shorts, page.blocked) + (page.nextPageToken ? (added === 0 ? ' Tap again to look further back.' : '') : ' That was the last of this channel.'));
         });
       });
     });
@@ -1067,7 +1105,7 @@
       .catch(function () { /* try again next time */ });
   }
   function fullCheck() {
-    return refreshOld().then(function () { return L.checkUploads(library, function (uploadsId) { return freshUploads(uploadsId).then(function (p) { return p.videos; }); }); })
+    return refreshOld().then(sweep).then(function () { return L.checkUploads(library, function (uploadsId) { return freshUploads(uploadsId).then(function (p) { return p.videos; }); }); })
       .then(function (result) { return lookUpKids().then(function () { return result; }); });
   }
   function checkNow() {
@@ -1196,16 +1234,21 @@
   }
   /** "Add video" = approved at once. Then its "Made for Kids" mark is looked up (search does not give it). */
   // Its length is asked first (search and channel pages do not give it): a Short is refused.
-  var SHORT_REFUSED = 'This is a Short (60 seconds or less). Poppy does not add Shorts.';
+  var SHORT_REFUSED = 'This is a Short. Poppy does not add Shorts.';
+  var BLOCKED_REFUSED = 'The owner of this video does not allow it to play outside YouTube, so it cannot play in Poppy.';
   function addVideo(info) {
     if (R.isShort(info.seconds)) { say(SHORT_REFUSED, true); renderParent(); return; }
     work(function () {
-      var known = R.cleanSeconds(info.seconds) >= 0 ? Promise.resolve([info]) : api.videos([info.id]);
+      var known = (R.cleanSeconds(info.seconds) >= 0 && info.embed) ? Promise.resolve([info]) : api.videos([info.id]);
       return known.then(function (found) {
         var v = found[0];
         if (!v) { say('YouTube could not find that video.', true); return; }
-        if (R.isShort(v.seconds) || !library.approve(v)) { say(SHORT_REFUSED, true); return; }
-        lastStep = null;
+        if (v.embed === 'NO') { say(BLOCKED_REFUSED, true); return; }
+        if (R.isShort(v.seconds)) { say(SHORT_REFUSED, true); return; }
+        return shortsOf(v.channelId).then(function (shortSet) {
+          if (shortSet['v:' + v.id] === true || !library.approve(v)) { say(SHORT_REFUSED, true); return; }
+          lastStep = null;
+        });
       });
     });
   }
@@ -1216,10 +1259,10 @@
       return known.then(function (info) {
         if (!info) throw new Y.ApiProblem('YouTube could not find that channel.');
         library.addChannel(info);
-        return freshUploads(info.uploadsId).then(function (p) {
+        return freshUploads(info.uploadsId, null, info.id).then(function (p) {
           var added = library.addPending(p.videos.filter(function (v) { return v.channelId === info.id; }));
           library.setOlder(info.id, p.nextPageToken || 'END');
-          say('Channel added as "I review each". ' + added + ' of its newest videos are waiting in Review.' + shortsNote(p.shorts) +
+          say('Channel added as "I review each". ' + added + ' of its newest videos are waiting in Review.' + shortsNote(p.shorts, p.blocked) +
             (p.nextPageToken ? ' For older ones: Channels > "Get 50 older videos".' : ''));
         });
       });
@@ -1697,8 +1740,9 @@
   // Videos whose length is not known yet (saved before Poppy asked for it, or received from the other
   // phone) are asked about once at start, so Shorts leave the list without waiting for the daily check.
   setTimeout(function () {
-    if (!canSave || !getKey() || busy2 || !library.lengthUnknownIds().length) return;
-    lookUpKids().then(function () { if (inParent()) renderParent(); else if (gate === 'CHILD' && !$('home').hidden) showHome(); });
+    if (!canSave || !getKey() || busy2 || !library.videos.length) return;
+    if (library.swept === SWEEP_ROUND && !library.lengthUnknownIds().length) return;
+    (library.swept === SWEEP_ROUND ? lookUpKids() : sweep()).then(function () { if (inParent()) renderParent(); else if (gate === 'CHILD' && !$('home').hidden) showHome(); });
   }, 1500);
   setTimeout(dailyCheck, 3000);
   setInterval(dailyCheck, 10 * 60 * 1000);

@@ -142,6 +142,14 @@
   }
   /** Only a KNOWN length from 1 to 60 seconds. 0 (live) and -1 (not known) are not Shorts. */
   function isShort(seconds) { return typeof seconds === 'number' && seconds >= 1 && seconds <= SHORT_MAX_SECONDS; }
+  /**
+   * Every channel has a list of exactly its Shorts: the channel id with "UUSH" in place of "UC"
+   * (like the uploads list, "UU"). YouTube's written documentation does not name it, so it may
+   * stop working one day; the 60-second rule above stays as the second net. null = no such list.
+   */
+  function shortsListId(channelId) { return typeof channelId === 'string' && /^UC[A-Za-z0-9_-]{22}$/.test(channelId) ? 'UUSH' + channelId.slice(2) : null; }
+  /** Poppy does not keep this video: a Short by length, or one whose owner does not allow playing outside YouTube. */
+  function unwanted(info) { return !!info && (isShort(cleanSeconds(info.seconds)) || info.embed === 'NO'); }
   /** A saved length: a whole number from 0 up, anything else = -1 (not known). */
   function cleanSeconds(x) { return typeof x === 'number' && isFinite(x) && x >= 0 && Math.floor(x) === x && x <= 9999999 ? x : -1; }
 
@@ -220,7 +228,7 @@
     MAX_INFO_AGE_MS: MAX_INFO_AGE_MS, REFRESH_AFTER_MS: REFRESH_AFTER_MS, CHECK_EVERY_MS: CHECK_EVERY_MS,
     RETRY_AFTER_MS: RETRY_AFTER_MS, MIN_WORD_LENGTH: MIN_WORD_LENGTH, DAILY_SEARCHES: DAILY_SEARCHES,
     isVisible: isVisible, isVideoId: isVideoId, cleanWord: cleanWord, blockedWordIn: blockedWordIn,
-    SHORT_MAX_SECONDS: SHORT_MAX_SECONDS, durationSeconds: durationSeconds, isShort: isShort, cleanSeconds: cleanSeconds,
+    SHORT_MAX_SECONDS: SHORT_MAX_SECONDS, durationSeconds: durationSeconds, isShort: isShort, cleanSeconds: cleanSeconds, shortsListId: shortsListId, unwanted: unwanted,
     canBeChecked: canBeChecked, decide: decide, dailyCheckDue: dailyCheckDue, mixByChannel: mixByChannel,
     parsePastedLink: parsePastedLink, pacificDay: pacificDay,
     PIN_LENGTH: PIN_LENGTH, FREE_TRIES: FREE_TRIES, FIRST_WAIT_MS: FIRST_WAIT_MS, MAX_WAIT_MS: MAX_WAIT_MS,

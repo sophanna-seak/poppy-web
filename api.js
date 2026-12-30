@@ -54,7 +54,7 @@
         referrerPolicy: 'strict-origin-when-cross-origin', signal: ctl.signal
       }).then(function (res) {
         return res.text().then(function (body) {
-          if (!res.ok) throw new ApiProblem(explain(res.status, body));
+          if (!res.ok) { var problem = new ApiProblem(explain(res.status, body)); problem.notFound = res.status === 404; throw problem; }
           try { var parsed = JSON.parse(body); if (!parsed || typeof parsed !== 'object') throw 0; return parsed; }
           catch (e) { throw new ApiProblem('YouTube sent an answer Poppy could not read.'); }
         });
@@ -93,7 +93,9 @@
             var st = item.status;
             var kids = (!st || typeof st.madeForKids !== 'boolean') ? 'UNKNOWN' : st.madeForKids ? 'YES' : 'NO';
             var seconds = R.durationSeconds(item.contentDetails ? item.contentDetails.duration : undefined);
-            return { id: item.id, title: s(sn.title), channelId: s(sn.channelId), channelTitle: s(sn.channelTitle), kids: kids, seconds: seconds };
+            // status.embeddable: false = the owner does not allow the video to play outside YouTube.
+            var embed = (!st || typeof st.embeddable !== 'boolean') ? 'UNKNOWN' : st.embeddable ? 'YES' : 'NO';
+            return { id: item.id, title: s(sn.title), channelId: s(sn.channelId), channelTitle: s(sn.channelTitle), kids: kids, seconds: seconds, embed: embed };
           }).filter(Boolean);
         });
       });
@@ -132,6 +134,23 @@
         }).filter(Boolean);
         return { videos: videos, nextPageToken: s(rootObj.nextPageToken).trim() || null };
       });
+    };
+    /**
+     * The ids of a channel's Shorts, read from the channel's own Shorts list (see rules.js
+     * shortsListId), up to 20 pages = 1000 Shorts. A channel without Shorts has no such list:
+     * that gives an empty answer. Any other problem fails, so nothing is added by mistake.
+     */
+    this.shortIds = function (channelId) {
+      var listId = R.shortsListId(channelId), self = this, found = {}, pages = 0;
+      if (!listId) return Promise.resolve(found);
+      function page(token) {
+        return self.playlistItems(listId, token).then(function (p) {
+          p.videos.forEach(function (v) { found['v:' + v.id] = true; });
+          pages++;
+          return (p.nextPageToken && pages < 20) ? page(p.nextPageToken) : found;
+        });
+      }
+      return page(null).catch(function (e) { if (e && e.notFound) return found; throw e; });
     };
     this.latestUploads = function (uploadsId) { return this.playlistItems(uploadsId).then(function (p) { return p.videos; }); }.bind(this);
 
