@@ -59,6 +59,18 @@
   function timeIsUp(limitMinutes, day) { return remainingSeconds(limitMinutes, day) === 0; }
 
   /**
+   * "Time left today" as flowers for a child: how many of 5 flowers are still lit.
+   * null = no limit (nothing is shown). All the time left = 5; one flower goes out with
+   * every fifth of the day's time; 0 only when the time is up.
+   */
+  function flowersLeft(limitMinutes, extraMinutes, usedSeconds) {
+    if (!(limitMinutes > NO_LIMIT)) return null;
+    var total = (limitMinutes + whole(extraMinutes)) * 60;
+    var left = Math.max(0, total - whole(usedSeconds));
+    return Math.max(0, Math.min(5, Math.ceil(5 * left / total)));
+  }
+
+  /**
    * May a play of this video be written to the watch history?
    * YouTube's policy: for a "Made for Kids" video, tracking must be off.
    * Only a video YouTube has said is NOT made for kids may be recorded;
@@ -95,7 +107,7 @@
   return {
     NO_LIMIT: NO_LIMIT, MAX_LIMIT_MINUTES: MAX_LIMIT_MINUTES, STEP_MINUTES: STEP_MINUTES, MAX_STEP_SECONDS: MAX_STEP_SECONDS, KEEP_MS: KEEP_MS,
     dayNumber: dayNumber, cleanLimit: cleanLimit, cleanDay: cleanDay, forToday: forToday, addWatched: addWatched, addExtra: addExtra,
-    allowedSeconds: allowedSeconds, remainingSeconds: remainingSeconds, timeIsUp: timeIsUp, mayRecord: mayRecord,
+    allowedSeconds: allowedSeconds, remainingSeconds: remainingSeconds, timeIsUp: timeIsUp, flowersLeft: flowersLeft, mayRecord: mayRecord,
     historyParse: historyParse, historyPrune: historyPrune, historyRecord: historyRecord, historyForget: historyForget
   };
 });

@@ -65,7 +65,7 @@
   // ---- the look: theme, card look, start page look. Only looks; no rule reads these. ----
   var THEME_NAMES = { GRANITE: 'Granite' }; // one look only since 2026-12-30; an older saved choice reads as Granite
   var CARD_NAMES = { PLAY: 'Play tab', TOY: 'Toy block', PICTURE: 'Picture first' };
-  var START_NAMES = { TILES: 'Colour tiles', BEAR: 'Bear says hello', PEEK: 'Peek inside' };
+  var START_NAMES = { TILES: 'Colour tiles', BEAR: 'Bear says hello', PEEK: 'Peek inside', SHELVES: 'Video shelves', PICK: "Poppy's pick" };
   function pick(names, value, fallback) { return (typeof value === 'string' && Object.prototype.hasOwnProperty.call(names, value)) ? value : fallback; }
   /** Unknown or unreadable = Granite, Play tab, Colour tiles. */
   function readLook() {
@@ -187,6 +187,7 @@
   function readShelves() { try { return S.parse(readRaw(K_SHELVES)); } catch (e) { return S.defaults(); } }
   var shelfData = readShelves();
   var shelfId = null;   // the button the child opened. Never saved: a fresh page opens on the start page.
+  var fromStart = false;   // the playing video was picked on the START PAGE (looks "Video shelves", "Poppy's pick"): "Back home" returns there. Never saved.
   /** The buttons the child sees and the approved videos on each. Any error = no buttons, no videos. */
   function shelfGroups() { try { return S.group(shelfData, approvedList()); } catch (e) { return { shelves: [], videos: {} }; } }
   /** The approved videos of the button the child opened; with no button open, none. */
@@ -241,8 +242,107 @@
       b.appendChild(pic); b.appendChild(el('span', 'tname', shelf.name));
     }
     b.type = 'button'; b.setAttribute('data-shelf', shelf.id); b.setAttribute('aria-label', shelf.name);
-    b.addEventListener('click', function () { if (gate !== 'CHILD') return; shelfId = shelf.id; showHome(); });
+    b.addEventListener('click', function () { openShelf(shelf.id); });
     return b;
+  }
+  function openShelf(id) { if (gate !== 'CHILD') return; fromStart = false; shelfId = id; showHome(); }
+
+  // ---- start page looks "Video shelves" and "Poppy's pick": approved videos right on the start page ----
+  function svgEl(tag, attrs) { var e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function lineIcon(d, cls) {
+    var s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', 'class': cls });
+    s.appendChild(svgEl('path', { d: d, fill: 'none', stroke: 'currentColor', 'stroke-width': '2.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return s;
+  }
+  /**
+   * A video on the start page: YouTube's picture (only cropped and rounded, nothing on it) and the
+   * saved name under it as text. One button. The tap goes through play(), like every other card.
+   */
+  function startCard(video) {
+    var b = el('button', 'svid'); b.type = 'button';
+    b.setAttribute('data-video', video.id); b.setAttribute('aria-label', 'Play: ' + video.title);
+    var img = el('img', 'spic'); img.alt = ''; img.draggable = false; img.decoding = 'async'; img.loading = 'lazy';
+    img.src = 'https://i.ytimg.com/vi/' + video.id + '/mqdefault.jpg';
+    b.appendChild(img); b.appendChild(el('span', 'sname', video.title));
+    b.addEventListener('click', function () { play(video.id, true); });
+    return b;
+  }
+  function greeting() {
+    var h = new Date().getHours();
+    return (h >= 5 && h <= 11 ? 'Good morning!' : h >= 12 && h <= 17 ? 'Good afternoon!' : 'Good evening!') + ' What shall we watch?';
+  }
+  /** "Time left today": five flowers. Words and pictures only, nothing to tap. No limit = nothing. */
+  function drawFlowers(box) {
+    var t = readTime(), n = T.flowersLeft(t.limit, t.day.extraMinutes, t.day.usedSeconds);
+    box.textContent = ''; box.hidden = n === null;
+    if (n === null) return;
+    box.appendChild(el('span', 'tl-words', 'Time left today'));
+    var row = el('span', 'flowers'); row.setAttribute('role', 'img'); row.setAttribute('aria-label', n + ' of 5 flowers left');
+    for (var i = 0; i < 5; i++) {
+      var f = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', 'class': i < n ? 'flower lit' : 'flower spent' });
+      [[12, 6], [18, 12], [12, 18], [6, 12]].forEach(function (p) { f.appendChild(svgEl('circle', { cx: p[0], cy: p[1], r: 4.2, 'class': 'petal' })); });
+      f.appendChild(svgEl('circle', { cx: 12, cy: 12, r: 3.4, 'class': 'mid' }));
+      row.appendChild(f);
+    }
+    box.appendChild(row);
+  }
+  var SHELF_ROW_MAX = 10, NEW_MAX = 8;
+  /** "Video shelves": the bear says hello, the time left, then one sideways row of videos per button. */
+  function buildShelves(box, g) {
+    var top = el('div', 'stop'), hi = el('div', 'greet'), hb = el('span', 'hellobear greetbear'); hb.appendChild(bear(false));
+    hi.appendChild(hb); hi.appendChild(el('div', 'bubble', greeting()));
+    var tl = el('div', 'timeleft'); tl.id = 'time-flowers'; drawFlowers(tl);
+    top.appendChild(hi); top.appendChild(tl); box.appendChild(top);
+    g.shelves.forEach(function (sh) {
+      var sec = el('section', 'vshelf');
+      var head = el('button', 'shelf-all'); head.type = 'button';
+      head.setAttribute('data-shelf-all', sh.id); head.setAttribute('aria-label', sh.name + ': see all');
+      var sq = el('span', 'sq'); sq.appendChild(shelfPicture(sh.icon));
+      var all = el('span', 'seeall', 'See all'); all.appendChild(lineIcon('M9 6l6 6-6 6', 'chev'));
+      head.appendChild(sq); head.appendChild(el('span', 'shname', sh.name)); head.appendChild(all);
+      head.addEventListener('click', function () { openShelf(sh.id); });
+      var row = el('div', 'srow');
+      (g.videos[sh.id] || []).slice(0, SHELF_ROW_MAX).forEach(function (v) { row.appendChild(startCard(v)); });
+      sec.appendChild(head); sec.appendChild(row); box.appendChild(sec);
+    });
+  }
+  /** "Poppy's pick": one big video for today, the buttons as bubbles, then the newest videos. */
+  function buildPick(box, g) {
+    var all = approvedList();
+    var id = S.pickOfDay(all.map(function (v) { return v.id; }), todayNumber()), video = null;
+    all.forEach(function (v) { if (v.id === id) video = v; });
+    var top = el('div', 'ptop');
+    if (video) {
+      var left = el('div', 'pleft');
+      left.appendChild(el('h2', 'shead', "Poppy's pick for today"));
+      // Picture on top, the name on a coloured strip under it, a play picture BESIDE the name (nothing on the picture).
+      var b = el('button', 'pickcard'); b.type = 'button'; b.id = 'pick-card';
+      b.setAttribute('data-video', video.id); b.setAttribute('aria-label', 'Play: ' + video.title);
+      var strip = el('span', 'pstrip'), go = el('span', 'pgo');
+      strip.appendChild(el('span', 'pname', video.title)); strip.appendChild(go);
+      b.appendChild(picture(video.id)); b.appendChild(strip);
+      b.addEventListener('click', function () { play(video.id, true); });
+      left.appendChild(b); top.appendChild(left);
+    }
+    var bubbles = el('div', 'bubbles');
+    g.shelves.forEach(function (sh) {
+      var bb = el('button', 'bub'); bb.type = 'button'; bb.setAttribute('data-shelf', sh.id); bb.setAttribute('aria-label', sh.name);
+      var ball = el('span', 'ball tint-' + sh.tint); ball.appendChild(shelfPicture(sh.icon));
+      bb.appendChild(ball); bb.appendChild(el('span', 'bname', sh.name));
+      bb.addEventListener('click', function () { openShelf(sh.id); });
+      bubbles.appendChild(bb);
+    });
+    top.appendChild(bubbles); box.appendChild(top);
+    // The newest approved videos (by the saved list's "addedAt"), the pick itself left out.
+    var added = {};
+    try { library.videos.forEach(function (v) { added[v.id] = v.addedAt; }); } catch (e) {}
+    var fresh = S.newest(all, added, NEW_MAX, video ? video.id : null);
+    if (fresh.length) {
+      box.appendChild(el('h2', 'shead newhead', 'New videos'));
+      var grid = el('div', 'newgrid');
+      fresh.forEach(function (v) { grid.appendChild(startCard(v)); });
+      box.appendChild(grid);
+    }
   }
 
   // ---------------------------------------------------------------- cards
@@ -275,7 +375,8 @@
     words.appendChild(name); words.appendChild(by);
     strip.appendChild(words); strip.appendChild(go);
     b.appendChild(picture(video.id)); b.appendChild(strip);
-    b.addEventListener('click', function () { play(video.id); });
+    // A card under the player keeps where the child came from; a card in a button's list belongs to that list.
+    b.addEventListener('click', function () { play(video.id, small ? fromStart : false); });
     return b;
   }
 
@@ -308,7 +409,7 @@
     var open = null;
     for (var i = 0; i < g.shelves.length; i++) if (g.shelves[i].id === shelfId) open = g.shelves[i];
     if (!open) shelfId = null;              // the button is gone or empty: back to the start page
-    var tiles = $('tiles'); tiles.textContent = '';
+    var tiles = $('tiles'), built = false; tiles.textContent = '';
     if (open) {
       // one button's list
       fill($('grid'), g.videos[open.id], false);
@@ -317,17 +418,22 @@
     } else {
       // the start page. With no approved video there is no button: "No videos yet".
       $('grid').textContent = '';
-      tiles.className = look.start === 'TILES' ? 'tiles' : 'tiles one';
+      tiles.className = look.start === 'TILES' ? 'tiles' : look.start === 'SHELVES' ? 'start look-shelves' : look.start === 'PICK' ? 'start look-pick' : 'tiles one';
+      if (look.start === 'SHELVES' || look.start === 'PICK') {
+        // These two looks show approved videos on the start page itself. Only from the groups / approvedList().
+        if (g.shelves.length) { if (look.start === 'SHELVES') buildShelves(tiles, g); else buildPick(tiles, g); }
+        built = true;
+      }
       if (look.start === 'BEAR' && g.shelves.length) {
         // The bear says hello. Words only; nothing here can be tapped.
         var top = el('div', 'hello-top'), hb = el('span', 'hellobear'); hb.appendChild(bear(false));
         top.appendChild(hb); top.appendChild(el('div', 'bubble', 'Hello! What shall we watch?'));
         tiles.appendChild(top);
       }
-      g.shelves.forEach(function (sh) { tiles.appendChild(tile(sh, g.videos[sh.id] || [])); });
+      if (!built) g.shelves.forEach(function (sh) { tiles.appendChild(tile(sh, g.videos[sh.id] || [])); });
     }
-    // In the "Bear says hello" look the big bear greets, so the small one in the bar rests.
-    var smallBear = !(look.start === 'BEAR' && !open && g.shelves.length);
+    // In the "Bear says hello" and "Video shelves" looks the big bear greets, so the small one in the bar rests.
+    var smallBear = !((look.start === 'BEAR' || look.start === 'SHELVES') && !open && g.shelves.length);
     tiles.hidden = !!open; $('grid').hidden = !open;
     $('brand').hidden = !!open; $('brand-bear').hidden = !!open || !smallBear;
     $('shelf-back').hidden = $('shelf-head').hidden = !open;
@@ -538,23 +644,28 @@
   }
 
   /** Child Mode: plays only an approved video, and only while it stays approved. */
-  function play(id) {
+  function play(id, start) {
     var video = findApproved(id);
     if (!video) { showHome(); return; }       // not approved = never played
     if (gate !== 'CHILD' || !mayUseChildMode()) { route(); return; }
     if (timeIsUpNow()) { showHome(); return; }   // time is up: no new video starts
     resetCount();
+    fromStart = !!start;
     $('title').textContent = video.title;
     $('channel').textContent = video.channelTitle || '';
     // The list under the player = the other videos of the SAME button.
     shelfId = S.shelfIdFor(shelfData, video.channelId);
     fill($('more'), shelfVideos().filter(function (v) { return v.id !== video.id; }), true);
     show('player');
-    mount($('stage'), video.id, function (v) { return gate === 'CHILD' && !!findApproved(v); }, showHome);
+    mount($('stage'), video.id, function (v) { return gate === 'CHILD' && !!findApproved(v); }, homeFromPlayer);
   }
+  /** Out of the player: to the start page when the video was picked there, else to the button's list as before. */
+  function homeFromPlayer() { if (fromStart) { fromStart = false; shelfId = null; } showHome(); }
 
-  $('back').addEventListener('click', showHome);
-  $('shelf-back').addEventListener('click', function () { shelfId = null; showHome(); });
+  $('back').addEventListener('click', homeFromPlayer);
+  $('shelf-back').addEventListener('click', function () { fromStart = false; shelfId = null; showHome(); });
+  // The flowers follow the time (the other phone's watching can arrive while the start page shows).
+  setInterval(function () { var f = $('time-flowers'); if (f && gate === 'CHILD' && !$('home').hidden) { try { drawFlowers(f); } catch (e) {} } }, 30000);
 
   // Without internet Poppy still opens (sw.js keeps its own files), but no video can play.
   function drawOffline() { $('offline').hidden = navigator.onLine !== false; }
@@ -581,7 +692,7 @@
   // ======================================================================
 
   // Shown in Parent Mode > About, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-30 J (new Parent Mode, sideways)';
+  var APP_VERSION = '2026-12-30 K (start page: video shelves, Poppy\'s pick)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
@@ -702,7 +813,7 @@
 
   function toChild() {
     gate = 'CHILD'; readingPrivacy = false; previewing = false; stopPinTimer();
-    shelfId = null; editing = null;   // Child Mode always starts on the start page
+    shelfId = null; fromStart = false; editing = null;   // Child Mode always starts on the start page
     page = null; lastShown = null; reviewTab = 'WAITING';   // the open page of Parent Mode is forgotten
     wantTime = false; showSecret = false;
     // The family code and anything half-typed must not stay in the page behind Child Mode.

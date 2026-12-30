@@ -145,7 +145,33 @@
     return { shelves: visible(data, ids), videos: videos };
   }
 
+  /**
+   * "Poppy's pick for today": one of the ALREADY APPROVED videos, the same one all day.
+   * ids = the approved videos in their usual order; day = the phone's own day number
+   * (time.js dayNumber). No chance in it: the same list on the same day gives the same pick.
+   * Nothing approved = null. The same rule as the Android app.
+   */
+  function pickOfDay(ids, day) {
+    if (!Array.isArray(ids) || ids.length === 0) return null;
+    var n = ids.length, d = typeof day === 'number' && isFinite(day) ? Math.floor(day) : 0;
+    return ids[((d % n) + n) % n];
+  }
+
+  /**
+   * The newest of ALREADY APPROVED videos, newest first, at most `max`, `skipId` left out.
+   * addedAt = { videoId: time the video was approved or added } (the saved list's "addedAt",
+   * the same number the usual order looks at). Same time: by id, so the order never jumps.
+   * It only orders and shortens the list it is given; nothing is added.
+   */
+  function newest(videos, addedAt, max, skipId) {
+    function at(v) { var t = addedAt && has(addedAt, v.id) ? addedAt[v.id] : 0; return typeof t === 'number' && isFinite(t) ? t : 0; }
+    return videos.filter(function (v) { return v.id !== skipId; })
+      .sort(function (a, b) { return (at(b) - at(a)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); })
+      .slice(0, Math.max(0, max));
+  }
+
   return {
+    pickOfDay: pickOfDay, newest: newest,
     ICONS: ICONS, ICON_LABELS: ICON_LABELS, TINTS: TINTS, TINT_LABELS: TINT_LABELS,
     HOME_ID: HOME_ID, MAX_SHELVES: MAX_SHELVES, MAX_NAME: MAX_NAME,
     defaults: defaults, cleanName: cleanName, shelfIdFor: shelfIdFor, visible: visible,

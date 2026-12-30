@@ -222,6 +222,93 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .hello .tname, .peek .tname { font-size: 30px; }
 }
 
+/* ================= start page looks "Video shelves" and "Poppy's pick" (2026-12-30) ================= */
+:root { --spent: #D6CFD3; }
+.start { padding: 0 0 calc(var(--gap) + 8px); }
+.shead { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 800; color: var(--ink); }
+/* A video on the start page: YouTube's picture (cropped and rounded only), the saved name under it. */
+.svid { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--ink); transition: transform .12s ease-out; }
+.svid:active { transform: scale(.96); }
+.svid .spic { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 14px; background: var(--placeholder); }
+.svid .sname {
+  font-size: 15px; font-weight: 600; line-height: 1.2; min-height: 36px; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* "Video shelves" */
+.greet { display: flex; align-items: center; gap: 12px; padding: 6px 16px 0; }
+.greet .greetbear { width: 72px; height: 72px; }
+.greet .bubble { flex: 1; min-width: 0; font-size: 20px; line-height: 1.2; }
+.timeleft { display: flex; align-items: center; gap: 10px; margin: 10px 16px 0; padding: 8px 14px; border-radius: 18px; background: var(--card); color: var(--ink); box-shadow: 0 2px 4px rgba(54, 51, 54, .10), 0 6px 16px rgba(54, 51, 54, .08); }
+.tl-words { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; }
+.flowers { flex: none; display: flex; gap: 4px; }
+.flower { display: block; width: 26px; height: 26px; }
+.flower.lit .petal { fill: var(--accent); }
+.flower.lit .mid { fill: var(--placeholder); }
+.flower.spent .petal, .flower.spent .mid { fill: var(--spent); }
+.vshelf { padding-top: 14px; }
+.shelf-all { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px 0 16px; color: var(--ink); }
+.shelf-all:active .seeall { opacity: .6; }
+.shelf-all .sq { flex: none; width: 40px; height: 40px; padding: 8px; border-radius: 14px; background: var(--fill); color: var(--on-fill); border: 1.5px solid var(--edge); display: flex; align-items: center; justify-content: center; }
+.shelf-all .sq svg { display: block; width: 100%; height: 100%; }
+.shelf-all .sq .numbers { font-size: 14px; }
+.shname { flex: 1; min-width: 0; font-size: 24px; line-height: 1.2; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seeall { flex: none; display: flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 700; color: var(--accent); }
+.chev { display: block; width: 18px; height: 18px; }
+/* The row moves sideways under a finger; up and down still moves the page. No bar is shown. */
+.srow {
+  display: flex; gap: 12px; padding: 8px 16px 4px; overflow-x: auto; overflow-y: hidden;
+  -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; overscroll-behavior-x: contain;
+  scroll-padding: 0 16px; scrollbar-width: none;
+}
+.srow::-webkit-scrollbar { display: none; }
+.srow .svid { flex: none; width: 150px; }
+
+/* "Poppy's pick" */
+.ptop { display: block; }
+.pleft { padding: 6px 16px 0; }
+.pickcard { display: block; width: 100%; margin-top: 8px; overflow: hidden; border-radius: 24px; background: var(--fill); color: var(--on-fill); border: 1.5px solid var(--edge); box-shadow: 0 2px 4px rgba(54, 51, 54, .10), 0 6px 16px rgba(54, 51, 54, .08); transition: transform .12s ease-out; }
+.pickcard:active { transform: scale(.97); }
+.pickcard .pic { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--placeholder); }
+.pstrip { display: flex; align-items: center; gap: 12px; padding: 10px 12px 12px 16px; }
+.pname { flex: 1; min-width: 0; font-size: 19px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pgo { flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--card); border: 1px solid var(--light-edge); display: flex; align-items: center; justify-content: center; }
+.pgo::before { content: ""; margin-left: 4px; border-style: solid; border-width: 10px 0 10px 16px; border-color: transparent transparent transparent var(--ink); }
+.bubbles { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 12px 6px; padding: 18px 16px 0; }
+.bub { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; color: var(--ink); text-align: center; transition: transform .12s ease-out; }
+.bub:active { transform: scale(.94); }
+/* The ball keeps the button's own tile colour (fixed, like the colour tiles), with the tiles' dark outline. */
+.bub .ball { width: 84px; height: 84px; padding: 20px; border-radius: 50%; border: 2.5px solid #3B2118; color: #3B2118; box-shadow: none; display: flex; align-items: center; justify-content: center; }
+.bub .ball svg { display: block; width: 100%; height: 100%; }
+.bub .ball .numbers { font-size: 26px; }
+.bname { max-width: 100%; font-size: 18px; line-height: 1.15; font-weight: 800; overflow-wrap: anywhere; }
+.newhead { padding: 16px 16px 8px; }
+.newgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 16px; }
+.newgrid .svid:nth-child(n+7) { display: none; }
+
+@media (min-width: 600px) {
+  .stop { display: flex; align-items: center; }
+  .stop .greet { flex: 1; min-width: 0; padding-top: 0; }
+  .stop .timeleft { flex: none; margin-top: 0; margin-left: 0; }
+  .srow .svid { width: 200px; }
+  /* the big card left, the bubbles right */
+  .ptop { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; }
+  .pleft { padding-right: 0; }
+  .bubbles { padding-top: 0; align-content: center; }
+  .newgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .newgrid .svid:nth-child(n+7) { display: flex; }
+}
+/* phone held sideways: the big card must leave room for what is under it */
+@media (max-height: 479px) and (min-width: 600px) {
+  .ptop { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); }
+  .greet .greetbear { width: 60px; height: 60px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .svid, .pickcard, .bub { transition: none; }
+  .svid:active, .pickcard:active, .bub:active { transform: none; }
+  .srow { scroll-behavior: auto; }
+}
+
 /* ================= step W7 ================= */
 .offline { margin: 8px var(--gap); padding: 10px 12px; border-radius: 14px; background: var(--card); color: var(--ink); font-size: 16px; text-align: center; }
 
