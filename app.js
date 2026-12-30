@@ -72,7 +72,7 @@
     var o = null;
     try { o = JSON.parse(readRaw(K_LOOK) || 'null'); } catch (e) {}
     o = o && typeof o === 'object' ? o : {};
-    return { theme: pick(THEME_NAMES, o.theme, 'GRANITE'), card: pick(CARD_NAMES, o.card, 'PLAY'), start: pick(START_NAMES, o.start, 'TILES') };
+    return { theme: pick(THEME_NAMES, o.theme, 'GRANITE'), card: pick(CARD_NAMES, o.card, 'PLAY'), start: pick(START_NAMES, o.start, 'PICK') };
   }
   var look = readLook();
   function applyLook() {
@@ -692,7 +692,7 @@
   // ======================================================================
 
   // Shown in Parent Mode > About, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-30 K (start page: video shelves, Poppy\'s pick)';
+  var APP_VERSION = '2026-12-30 L (start page opens on Poppy\'s pick)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
