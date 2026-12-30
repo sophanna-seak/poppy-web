@@ -44,16 +44,16 @@
   function approvedList() { try { return library.approved(); } catch (e) { return []; } }
 
   // ---- the look: theme, card look, start page look. Only looks; no rule reads these. ----
-  var THEME_NAMES = { BLUSH: 'Blush', OAT: 'Oat', DUN: 'Dun', DARK: 'Dark', GRANITE: 'Granite' };
+  var THEME_NAMES = { GRANITE: 'Granite' }; // one look only since 2026-12-30; an older saved choice reads as Granite
   var CARD_NAMES = { PLAY: 'Play tab', TOY: 'Toy block', PICTURE: 'Picture first' };
   var START_NAMES = { TILES: 'Colour tiles', BEAR: 'Bear says hello', PEEK: 'Peek inside' };
   function pick(names, value, fallback) { return (typeof value === 'string' && Object.prototype.hasOwnProperty.call(names, value)) ? value : fallback; }
-  /** Unknown or unreadable = Blush, Play tab, Colour tiles. */
+  /** Unknown or unreadable = Granite, Play tab, Colour tiles. */
   function readLook() {
     var o = null;
     try { o = JSON.parse(readRaw(K_LOOK) || 'null'); } catch (e) {}
     o = o && typeof o === 'object' ? o : {};
-    return { theme: pick(THEME_NAMES, o.theme, 'BLUSH'), card: pick(CARD_NAMES, o.card, 'PLAY'), start: pick(START_NAMES, o.start, 'TILES') };
+    return { theme: pick(THEME_NAMES, o.theme, 'GRANITE'), card: pick(CARD_NAMES, o.card, 'PLAY'), start: pick(START_NAMES, o.start, 'TILES') };
   }
   var look = readLook();
   function applyLook() {
@@ -560,7 +560,7 @@
   // ======================================================================
 
   // Shown in Settings, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-30 H (Shorts list, videos that cannot play)';
+  var APP_VERSION = '2026-12-30 I (one look: Granite)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
@@ -589,7 +589,7 @@
     'WITHOUT INTERNET\n' +
     'So that Poppy still opens without internet, the browser keeps a copy of Poppy\'s own files on this ' +
     'phone (the page itself, not your list and nothing from YouTube). Videos need internet to play. ' +
-    'Poppy also remembers the look you chose (theme, cards, start page).\n\n' +
+    'Poppy also remembers the look you chose (cards, start page).\n\n' +
     'SHARING WITH YOUR OTHER PHONE (ONLY IF YOU SWITCH IT ON)\n' +
     'If you switch on sharing in Settings, Poppy sends your list (videos, channels, your decisions, ' +
     'blocks, start page buttons, the daily limit and today\'s watch time) to a Firebase database that ' +
@@ -1517,7 +1517,6 @@
     });
   }
   function renderLook() {
-    chooser('theme-list', THEME_NAMES, look.theme, 'theme', true);
     chooser('card-list', CARD_NAMES, look.card, 'card', false);
     chooser('start-list', START_NAMES, look.start, 'start', false);
   }

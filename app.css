@@ -1,31 +1,13 @@
-/* Poppy web app, step W2. Colours = the Android app's Blush theme. The full look comes in W6. */
-:root, :root[data-theme="BLUSH"] {
-  --back: #FFE8EE; --card: #FFFFFF; --ink: #5B3A29; --on-ink: #FFFFFF; --soft: rgba(91, 58, 41, .85);
-  --fill: #D37E91; --on-fill: #3B2118; --accent: #A6485F; --on-accent: #FFFFFF; --danger: #A8320F;
-  --placeholder: #F8CDD6; --edge: #A6485F; --light-edge: #3B2118;
-  --bear-back: transparent; --bear-shadow: rgba(0, 0, 0, .12);
-  --gap: 12px;
-}
-/* The other four themes. Same colours as the Android app (Look.kt). Only Blush has thin edge lines. */
-:root[data-theme="OAT"] {
-  --back: #F3E7D9; --card: #FFFFFF; --ink: #544349; --on-ink: #F3E7D9; --soft: rgba(84, 67, 73, .88);
-  --fill: #544349; --on-fill: #F3E7D9; --accent: #8A3A50; --on-accent: #F3E7D9; --danger: #B8221C;
-  --placeholder: #E4D3C1; --edge: transparent; --light-edge: transparent;
-}
-:root[data-theme="DUN"] {
-  --back: #D8C7B5; --card: #F7F1EA; --ink: #3D3935; --on-ink: #FFFFFF; --soft: rgba(61, 57, 53, .92);
-  --fill: #67625C; --on-fill: #FFFFFF; --accent: #504B46; --on-accent: #FFFFFF; --danger: #9B1C0C;
-  --placeholder: #C9B5A0; --edge: transparent; --light-edge: transparent; --bear-back: #F7F1EA;
-}
-:root[data-theme="DARK"] {
-  --back: #231C1F; --card: #3A2F33; --ink: #F3E7D9; --on-ink: #231C1F; --soft: rgba(243, 231, 217, .85);
-  --fill: #D37E91; --on-fill: #3B2118; --accent: #EBA9B7; --on-accent: #231C1F; --danger: #FFA070;
-  --placeholder: #544349; --edge: transparent; --light-edge: transparent; --bear-shadow: rgba(243, 231, 217, .14);
-}
-:root[data-theme="GRANITE"] {
+/*
+ * Poppy web app. ONE look, "Granite" (owner's choice, 2026-12-30: Blush, Oat, Dun and Dark were removed).
+ * Same colours as the Android app (Look.kt). --edge / --light-edge / --bear-back stay as names, see-through.
+ */
+:root {
   --back: #E9E3E6; --card: #FFFFFF; --ink: #363336; --on-ink: #FFFFFF; --soft: rgba(54, 51, 54, .85);
   --fill: #736F72; --on-fill: #FFFFFF; --accent: #6A5364; --on-accent: #FFFFFF; --danger: #A3261A;
   --placeholder: #C3BABA; --edge: transparent; --light-edge: transparent;
+  --bear-back: transparent; --bear-shadow: rgba(0, 0, 0, .12);
+  --gap: 12px;
 }
 @font-face { font-family: "Baloo 2"; src: url("baloo2.ttf") format("truetype"); font-weight: 400 800; font-display: swap; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -365,11 +347,6 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 /* Parent Mode: the choosers */
 .choice { display: inline-flex; align-items: center; gap: 8px; }
 .swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ink); display: inline-block; }
-.sw-BLUSH { background: linear-gradient(135deg, #FFE8EE 50%, #D37E91 50%); }
-.sw-OAT { background: linear-gradient(135deg, #F3E7D9 50%, #544349 50%); }
-.sw-DUN { background: linear-gradient(135deg, #D8C7B5 50%, #67625C 50%); }
-.sw-DARK { background: linear-gradient(135deg, #231C1F 50%, #D37E91 50%); }
-.sw-GRANITE { background: linear-gradient(135deg, #E9E3E6 50%, #736F72 50%); }
 
 /* ================= step W7 ================= */
 .offline { margin: 8px var(--gap); padding: 10px 12px; border-radius: 14px; background: var(--card); color: var(--ink); font-size: 16px; text-align: center; }
