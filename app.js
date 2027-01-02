@@ -692,7 +692,7 @@
   // ======================================================================
 
   // Shown in Parent Mode > About, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2026-12-30 L (start page opens on Poppy\'s pick)';
+  var APP_VERSION = '2027-01-02 N (sharing: longer lists, exchange on coming back)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +
@@ -1865,7 +1865,7 @@
     if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers = { 'Content-Type': 'application/json' }; }
     return fetch('https://' + cfg.host + '/boxes/' + box + '.json', opts).then(function (res) {
       clearTimeout(timer);
-      if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The store refused. Check its rules (FIREBASE-STEPS.txt).' : res.status === 404 ? 'No store at that address. Check the address.' : 'The store answered with an error (' + res.status + ').');
+      if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? 'The store refused. The list may be too long for the store\'s rules, or the rules are wrong (FIREBASE-STEPS.txt).' : res.status === 404 ? 'No store at that address. Check the address.' : 'The store answered with an error (' + res.status + ').');
       return res.json();
     }, function () { clearTimeout(timer); throw new Error('The store could not be reached. Check the internet and the address.'); });
   }
@@ -1889,7 +1889,7 @@
           var merged = P.merge(P.settle(mine, base, remote || P.empty(), now), remote || P.empty(), now), back = P.toLocal(merged, dev);
           // What is about to be kept and sent must itself pass the strict reading, or nothing happens.
           var mergedText = P.canon(merged);
-          if (!P.parse(mergedText, now)) throw new Error('This phone\'s list could not be prepared for sharing. Nothing was changed.');
+          if (!P.parse(mergedText, now)) throw new Error('This phone\'s list could not be prepared for sharing (it may be too long). Nothing was changed, and nothing was sent to the other phone.');
           var changed = !P.same({ v: before.videos, c: before.channels, i: before.blockedIds.slice().sort(), w: before.blockedWords.slice().sort(), s: before.shelfData, l: before.limit },
                                 { v: back.videos, c: back.channels, i: back.blockedIds, w: back.blockedWords, s: back.shelfData, l: back.limit });
           if (changed) {
@@ -1912,7 +1912,7 @@
       });
     });
   }
-  /** The quiet exchange: at start, now and then, after changes. Failures are kept for the Share page; nothing is shown to the child. */
+  /** The quiet exchange: at start, when Poppy comes back to the front, now and then, after changes. Failures are kept for the Share page; nothing is shown to the child. */
   var shareProblem = null, shareWhat = '';
   function exchange() {
     var cfg = shareConfig();
@@ -1934,6 +1934,17 @@
   }
   setTimeout(exchange, 2000);
   setInterval(exchange, 10 * 60 * 1000);
+  // Poppy comes back to the front (an iPhone keeps the page asleep in memory and does not start it
+  // afresh): exchange then too, so the other phone's changes show. At most once a minute.
+  var lastBack = 0;
+  function cameBack() {
+    if (document.hidden) return;
+    var now = Date.now();
+    if (now - lastBack < 60000 && now >= lastBack) return;
+    lastBack = now; setTimeout(exchange, 1000);
+  }
+  document.addEventListener('visibilitychange', cameBack);
+  window.addEventListener('pageshow', function (e) { if (e.persisted) cameBack(); });
   window.addEventListener('online', function () { setTimeout(exchange, 1500); });
 
   function shareSetUp(mode) {
@@ -2062,7 +2073,8 @@
       (library.lastCheckAt > 0 ? ' \u00B7 checked ' + shortWhen(library.lastCheckAt) : '');
     $('note-words').textContent = countText(library.blockedWords.length, 'word', 'words');
     $('note-time').textContent = (t.limit ? t.limit + ' minutes' : 'No limit') + ' \u00B7 ' + Math.floor(t.day.usedSeconds / 60) + ' watched today';
-    $('note-share').textContent = cfg ? 'On' + (at ? ' \u00B7 last exchange ' + shortWhen(at) : '') : 'Off';
+    $('note-share').textContent = !cfg ? 'Off' : shareProblem ? 'On \u00B7 the last exchange did not work' : 'On' + (at ? ' \u00B7 last exchange ' + shortWhen(at) : '');
+    $('note-share').classList.toggle('bad', !!(cfg && shareProblem));
     $('note-look').textContent = CARD_NAMES[look.card] + ' cards \u00B7 ' + START_NAMES[look.start];
     $('note-key').textContent = has ? 'Saved' : 'Not saved yet';
     $('start-here').hidden = has;

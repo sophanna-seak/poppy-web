@@ -394,6 +394,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .stack > .pm-label { padding-bottom: 0; margin-bottom: -6px; }
 .mono { font: 14px/1.35 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; color: var(--ink); }
 .two .b.mono { color: var(--ink); }
+.two .b.bad { color: var(--danger); font-weight: 600; }
 .bigcode { font-size: 20px; font-weight: 600; letter-spacing: .04em; }
 .okdot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--ok); }
 .okdot.none { background: var(--track); }

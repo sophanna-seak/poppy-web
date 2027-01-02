@@ -28,7 +28,10 @@
   var FUTURE_MS = 5 * 60 * 1000;                  // a time-stamp further ahead than this is treated as "now"
   var KEEP_REMOVED_MS = 180 * 24 * 60 * 60 * 1000; // how long "this was removed" is remembered
   var FIRST = 1;                                   // the stamp of everything a phone had before it joined
-  var MAX_ITEMS = 3000;
+  // Everything counted together: videos, channels, blocks, buttons, marks, and the notes of removed ones.
+  // Was 3000 until 2027-01-02: a real list reached it and sharing stopped. Keep alike in ShareRules.kt,
+  // and keep the size rule for "c" in FIREBASE-STEPS.txt big enough for it.
+  var MAX_ITEMS = 10000;
   var THUMB_HOSTS = ['https://yt3.ggpht.com/', 'https://yt3.googleusercontent.com/'];   // where YouTube keeps channel pictures
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
