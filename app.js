@@ -692,7 +692,7 @@
   // ======================================================================
 
   // Shown in Parent Mode > About, so the parent can see which copy of Poppy a phone is running. Change it with every upload.
-  var APP_VERSION = '2027-01-02 N (sharing: longer lists, exchange on coming back)';
+  var APP_VERSION = '2027-01-02 P (sideways: the video fills the screen)';
   var PRIVACY_VERSION = 5;   // raise when PRIVACY_TEXT changes what Poppy stores or does
   var PRIVACY_TEXT =
     'Poppy uses YouTube API Services to find videos and channels and to play videos.\n\n' +

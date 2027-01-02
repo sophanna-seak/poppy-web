@@ -12,7 +12,7 @@
  *   storage and never leave the phone).
  */
 'use strict';
-var CACHE = 'poppy-files-8';
+var CACHE = 'poppy-files-10';
 var FILES = ['app.html', 'app.css', 'theme.js', 'rules.js', 'library.js', 'shelves.js', 'time.js', 'share.js', 'api.js', 'app.js',
   'baloo2.ttf', 'icon-180.png', 'icon-512.png', 'app.webmanifest'];
 
